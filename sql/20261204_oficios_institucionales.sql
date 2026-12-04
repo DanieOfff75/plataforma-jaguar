@@ -17,6 +17,7 @@ alter table public.documentos_oficiales_emitidos
   add column if not exists solicitante_nombre text,
   add column if not exists persona_tipo text,
   add column if not exists persona_id bigint,
+  add column if not exists persona_auth_id uuid references auth.users(id),
   add column if not exists autorizado_por uuid references auth.users(id),
   add column if not exists autorizado_at timestamptz,
   add column if not exists cancelado_por uuid references auth.users(id),
@@ -87,7 +88,7 @@ insert into public.catalogo_documentos_oficiales
  requiere_autorizacion,roles_autorizan,audiencia,plantilla_clave,descripcion,activo)
 values
 ('JUSTIFICACION','Oficio de justificación','oficio','alumno','Control Escolar',true,false,true,true,true,true,true,array['control_escolar','direccion_escolar'],array['alumno'],'oficio_justificacion','Justificación de ausencia escolar.','true'),
-('PERMISO_PERSONAL','Permiso de personal','oficio','docente','Dirección Escolar',false,true,true,true,true,true,true,array['direccion_escolar'],array['docente','administrativo'],'oficio_personal','Solicitud o resolución de permiso para personal.','true'),
+('PERMISO_PERSONAL','Permiso de personal','oficio','institucional','Dirección Escolar',false,false,true,true,true,true,true,array['direccion_escolar'],array['docente','administrativo'],'oficio_personal','Solicitud o resolución de permiso para personal.','true'),
 ('SOLICITUD_INTERNA','Solicitud o comunicación interna','oficio','institucional','Control Escolar',false,false,true,true,true,true,true,array['direccion_escolar','control_escolar'],array['alumno','docente','administrativo','institucional'],'oficio_general','Solicitud administrativa o comunicación institucional.','true'),
 ('AVISO','Aviso institucional','aviso','institucional','Dirección Escolar',false,false,true,true,true,true,true,array['direccion_escolar'],array['alumno','docente','administrativo','institucional'],'aviso_institucional','Avisos administrativos y comunicados internos.','true'),
 ('INVITACION','Invitación institucional','oficio','institucional','Dirección Escolar',false,false,true,true,true,true,true,array['direccion_escolar'],array['alumno','docente','administrativo','institucional'],'oficio_general','Invitaciones a actividades o actos institucionales.','true'),
