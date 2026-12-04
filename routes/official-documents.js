@@ -13,6 +13,14 @@ const dateNow=()=>new Date().toISOString().slice(0,10);
 const cycleDefault=()=>{const d=new Date();const y=d.getFullYear();return d.getMonth()>=7?y+'-'+(y+1):String(y-1)+'-'+y;};
 async function event(db,id,actor,role,name,detail={}){const {error}=await db.from('jaguar_oficios_eventos').insert({documento_id:id,actor_id:actor,actor_rol:role,evento:name,detalle:detail});if(error)throw error;}
 async function institution(db){const {data,error}=await db.from('institucion_config').select('*').eq('id',1).maybeSingle();if(error)throw error;return data||{};}
+async function defaultSigners(db,department){
+ const name=clean(department,120);if(!name)return [];
+ const {data,error}=await db.from('responsables_departamento')
+  .select('nombre_responsable,cargo,es_director,perfiles(nombre_completo),departamentos!inner(nombre)')
+  .eq('activo',true).eq('departamentos.nombre',name).order('es_director',{ascending:false}).limit(4);
+ if(error)throw error;
+ return (data||[]).map(x=>({nombre:clean(x.nombre_responsable||x.perfiles?.nombre_completo,120),cargo:clean(x.cargo,160)})).filter(x=>x.nombre||x.cargo);
+}
 async function getPerson(db,type,id){
  if(!id)return null;
  if(type==='alumno'){const {data,error}=await db.from('alumnos').select('id,nombre_completo,matricula,grupo_id,grupos(clave,grado,letra,turno)').eq('id',Number(id)).maybeSingle();if(error)throw error;if(!data)throw fail('Alumno no encontrado.',404);return {tipo:'alumno',id:data.id,nombre:data.nombre_completo,matricula:data.matricula||'',grupo:data.grupos?.clave||'',grado:data.grupos?.grado||'',turno:data.grupos?.turno||''};}
@@ -81,7 +89,7 @@ export default async function handler(req,res){
    const inst=await institution(db),cycle=clean(b.ciclo_escolar||cycleDefault(),9);if(!/^\d{4}-\d{4}$/.test(cycle))throw fail('Ciclo escolar inválido.');
    const {data:seq,error:se}=await db.rpc('jaguar_next_oficio_folio',{p_tipo:code,p_ciclo:cycle});if(se)throw se;
    const folio=`ITHLA-${code}-${cycle}-${String(seq).padStart(5,'0')}`;
-   const firmantes=Array.isArray(b.firmantes)?b.firmantes.slice(0,6).map(x=>({nombre:clean(x.nombre,120),cargo:clean(x.cargo,160)})).filter(x=>x.nombre||x.cargo):[];
+   let firmantes=Array.isArray(b.firmantes)?b.firmantes.slice(0,6).map(x=>({nombre:clean(x.nombre,120),cargo:clean(x.cargo,160)})).filter(x=>x.nombre||x.cargo):[];if(!firmantes.length)firmantes=await defaultSigners(db,clean(b.departamento_emisor||kind.departamento_emisor,120));
    const row={folio,tipo_codigo:code,alumno_id:personType==='alumno'?person.id:null,docente_id:personType==='docente'?person.id:null,expediente_tipo:['alumno','docente'].includes(personType)?personType:'institucional',expediente_id:['alumno','docente'].includes(personType)?person.id:null,persona_tipo:personType||audience,persona_id:['alumno','docente'].includes(personType)?person.id:null,persona_auth_id:personType==='administrativo'?person.id:null,solicitante_id:user.id,solicitante_rol:profile.rol,solicitante_nombre:profile.nombre_completo,departamento_emisor:clean(b.departamento_emisor||kind.departamento_emisor,120),destinatario,asunto,cuerpo,datos:{...(b.datos&&typeof b.datos==='object'?b.datos:{}),persona,audiencia},fecha_documento:clean(b.fecha_documento||dateNow(),10),ciclo_escolar:cycle,firmantes,plantilla_snapshot:{nombre:kind.nombre,clave:kind.plantilla_clave,config:kind.plantilla_config||{},institucion:inst},estado:'borrador'};
    const {data,error}=await db.from('documentos_oficiales_emitidos').insert(row).select('id,folio,estado').single();if(error)throw error;await event(db,data.id,user.id,profile.rol,'creado',{folio});return res.status(201).json({ok:true,data});
   }
