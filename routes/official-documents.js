@@ -37,7 +37,11 @@ async function makePdf({record,inst,qrBytes=null}){
  page1.drawText(title,{x:570-bold.widthOfTextAtSize(title,11),y:691,size:11,font:bold,color:ink});
  const folioText='folio '+folio;page1.drawText(folioText,{x:570-bold.widthOfTextAtSize(folioText,9),y:676,size:9,font:bold,color:ink});
  page1.drawText('P R E S E N T E',{x:25,y:628,size:10,font:bold,color:ink});
- let y=594;const paragraphs=body.split(/\n\s*\n/);for(const para of paragraphs){for(const line of wrap(regular,para.replace(/\n/g,' ').trim(),10.5,540)){if(y<92)break;page1.drawText(line,{x:25,y,size:10.5,font:regular,color:ink});y-=16;}y-=9;}
+ let y=594;const paragraphs=body.split(/\n\s*\n/).filter(Boolean);
+ const drawParagraph=(para)=>{for(const line of wrap(regular,para.replace(/\n/g,' ').trim(),10.5,540)){if(y<105)throw fail('El texto excede el espacio disponible en la primera página. Reduce la redacción para conservar la plantilla de dos páginas.');page1.drawText(line,{x:25,y,size:10.5,font:regular,color:ink});y-=16;}y-=9;};
+ const drawStudentTable=(person)=>{const x=25,w=545,rowH=25,top=y-4;const cols=[150,125,70,75,125],heads=['NOMBRE','MATRÍCULA','GRADO','GRUPO','TURNO'],vals=[person?.nombre||'—',person?.matricula||'—',person?.grado||'—',person?.grupo||'—',person?.turno||'—'];let xx=x;for(let i=0;i<cols.length;i++){page1.drawRectangle({x:xx,y:top-rowH,width:cols[i],height:rowH,borderColor:muted,borderWidth:.55,color:rgb(.97,.98,.99)});const tw=bold.widthOfTextAtSize(heads[i],7);page1.drawText(heads[i],{x:xx+(cols[i]-tw)/2,y:top-10,size:7,font:bold,color:navy});page1.drawRectangle({x:xx,y:top-2*rowH,width:cols[i],height:rowH,borderColor:muted,borderWidth:.55,color:rgb(1,1,1)});const text=clean(vals[i],80);const size=7.5,fit=regular.widthOfTextAtSize(text,size)<=cols[i]-6?text:text.slice(0,Math.max(4,Math.floor((cols[i]-6)/(size*.5))))+'…';page1.drawText(fit,{x:xx+(cols[i]-regular.widthOfTextAtSize(fit,size))/2,y:top-2*rowH+8,size,font:regular,color:ink});xx+=cols[i];}y=top-2*rowH-18;};
+ if(record.tipo_codigo==='JUSTIFICACION'&&record.datos?.persona){if(paragraphs.length)drawParagraph(paragraphs.shift());drawStudentTable(record.datos.persona);}
+ for(const para of paragraphs)drawParagraph(para);
  if(qrBytes){try{const qr=await pdf.embedPng(qrBytes);page1.drawImage(qr,{x:28,y:34,width:58,height:58});}catch{}}
  page2.drawText('Atentamente',{x:25,y:700,size:11,font:bold,color:ink});
  const signers=Array.isArray(record.firmantes)?record.firmantes:[];
