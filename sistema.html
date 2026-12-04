@@ -397,6 +397,7 @@ async function pageHtml(p){
   if(p==='auditoria')return jaguarAuditModule();
   if(p==='bitacora_calificaciones')return jaguarDailyGradebookModule(S.role==='docente'?S.workspaceId:0);
   if(p==='usuarios'&&['direccion_escolar','control_escolar','control'].includes(S.role))return v24Users();
+  if(p==='documentos_oficiales'&&['control_escolar','control','direccion_escolar'].includes(S.role))return window.jaguarOfficialDocumentsModule();
   if(p==='documentos'&&['control_escolar','control'].includes(S.role))return jaguarDocumentsModule();
   if(p==='listas'&&['control_escolar','direccion_escolar','servicios_docentes','coordinacion_academica'].includes(S.role))return groupListsModule();
   if(p==='docentes'&&S.role==='servicios_docentes')return v3TeacherProfiles();
@@ -5466,6 +5467,7 @@ titles.tutoria='Tutoría escolar';
 </script>
 <script defer src="/assets/aurora-payments.js"></script>
 <script defer src="/assets/aurora-cash-transfer.js"></script>
+<script src="/assets/jaguar-oficios.js" defer></script>
 </body>
 </html>
 
