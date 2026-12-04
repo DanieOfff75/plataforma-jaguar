@@ -56,6 +56,10 @@
     {
       "source": "/api/aurora-banking",
       "destination": "/api/router?__jaguar_route=aurora-banking"
+    },
+    {
+      "source": "/api/oficios",
+      "destination": "/api/router?__jaguar_route=oficios"
     }
   ]
 }
