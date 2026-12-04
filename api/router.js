@@ -18,6 +18,7 @@ import shield from '../routes/shield.js';
 import academicLifecycle from '../routes/academic-lifecycle.js';
 import tutoria from '../routes/tutoria.js';
 import auroraBanking from '../routes/aurora-banking.js';
+import officialDocuments from '../routes/official-documents.js';
 
 const handlers=Object.freeze({
   'academic-tools':academicTools,
@@ -33,7 +34,8 @@ const handlers=Object.freeze({
   shield,
   'academic-lifecycle':academicLifecycle,
   tutoria,
-  'aurora-banking':auroraBanking
+  'aurora-banking':auroraBanking,
+  'oficios':officialDocuments
 });
 
 export default async function handler(req,res){
