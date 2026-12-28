@@ -84,11 +84,13 @@ async function saveConfig(db,user,profile,body,req,cycle){
   if(!deliveryManagers.includes(profile.rol))throw fail('Solo Control Escolar o Dirección puede configurar la entrega.',403);
   const periodId=Number(body.periodo_id||0),previousId=Number(body.boleta_previa_periodo_id||0)||null;
   if(!periodId)throw fail('Selecciona el periodo cuya boleta se entregará.');
-  const period=await read(db.from('periodos_escolares').select('id,ciclo_escolar').eq('id',periodId).maybeSingle());
+  const period=await read(db.from('periodos_escolares').select('id,ciclo_escolar,fecha_inicio,fecha_fin').eq('id',periodId).maybeSingle());
   if(!period||period.ciclo_escolar!==cycle)throw fail('El periodo de entrega debe pertenecer al ciclo escolar activo.',409);
   if(previousId){
-    const previous=await read(db.from('periodos_escolares').select('id,ciclo_escolar').eq('id',previousId).maybeSingle());
+    const previous=await read(db.from('periodos_escolares').select('id,ciclo_escolar,fecha_inicio,fecha_fin').eq('id',previousId).maybeSingle());
     if(!previous)throw fail('El periodo de la boleta anterior no existe.',404);
+    if(Number(previous.id)===Number(period.id))throw fail('La boleta anterior debe pertenecer a un periodo distinto.',409);
+    if(period.fecha_inicio&&previous.fecha_fin&&new Date(previous.fecha_fin).getTime()>new Date(period.fecha_inicio).getTime())throw fail('El periodo de la boleta anterior no puede ser posterior al periodo de entrega.',409);
   }
   const groupIds=[...new Set((Array.isArray(body.grupo_ids)?body.grupo_ids:[]).map(Number).filter(x=>Number.isSafeInteger(x)&&x>0))];
   if(!groupIds.length)throw fail('Selecciona al menos un grupo.');
