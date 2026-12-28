@@ -150,7 +150,7 @@ async function submitDelivery(student,groupId){
   if(activeData.config.requiere_boleta_previa&&!photoState.boleta){notify('Fotografía primero la boleta anterior.');button.disabled=false;return;}
   if(activeData.config.requiere_credencial_frente&&!photoState.credfront){notify('Fotografía el frente de la credencial.');button.disabled=false;return;}
   if(activeData.config.requiere_credencial_reverso&&!photoState.credback){notify('Fotografía el reverso de la credencial.');button.disabled=false;return;}
-  if(!$('jbBoletaConfirmed')?.checked||!$('jbCredFrontConfirmed')?.checked||!$('jbCredBackConfirmed')?.checked){notify('Confirma la revisión visual de la boleta y ambos lados de la credencial.');button.disabled=false;return;}
+  if((activeData.config.requiere_boleta_previa&&!$('jbBoletaConfirmed')?.checked)||(activeData.config.requiere_credencial_frente&&!$('jbCredFrontConfirmed')?.checked)||(activeData.config.requiere_credencial_reverso&&!$('jbCredBackConfirmed')?.checked)){notify('Confirma la revisión visual de los documentos requeridos.');button.disabled=false;return;}
   const body={
     action:'deliveryConfirm',config_id:activeData.config.id,grupo_id:groupId,alumno_id:student.id,
     boleta_folio:$('jbBoletaFolio')?.value,boleta_matricula:$('jbBoletaMatricula')?.value,boleta_confirmada:$('jbBoletaConfirmed')?.checked===true,credencial_frente_confirmada:$('jbCredFrontConfirmed')?.checked===true,credencial_reverso_confirmada:$('jbCredBackConfirmed')?.checked===true,
