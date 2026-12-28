@@ -125,11 +125,12 @@ async function saveConfig(db,user,profile,body,req,cycle){
   await audit(db,{userId:user.id,role:profile.rol,action:'configurar_entrega_boletas',module:'control_escolar',entity:'jaguar_entrega_boletas_config',entityId:saved.id,description:'Configuración de entrega de boletas actualizada.',after:{...saved,grupo_ids:groupIds},req});
   return {config:await configDetails(db,saved)};
 }
-async function verifyDocument(db,folio,type,student){
+async function verifyDocument(db,folio,type,student,{allowRenewed=false}={}){
   const clean=String(folio||'').trim();
   if(!clean)throw fail(type==='boleta'?'Captura el folio de la boleta anterior.':'Captura el folio del reverso de la credencial.');
   const doc=await read(db.from('documentos_verificables').select('id,folio,tipo,estado,alumno_id,fecha_emision,datos_publicos').eq('folio',clean).maybeSingle());
-  if(!doc||doc.tipo!==type||doc.estado!=='valido'||Number(doc.alumno_id)!==Number(student.id))throw fail('El folio no corresponde a un documento vigente de este alumno.',409);
+  const renewed=allowRenewed&&doc?.estado==='cancelado'&&doc?.datos_publicos?.baja?.motivo==='renovación';
+  if(!doc||doc.tipo!==type||(doc.estado!=='valido'&&!renewed)||Number(doc.alumno_id)!==Number(student.id))throw fail('El folio no corresponde a un documento vigente de este alumno.',409);
   const publicStudent=doc.datos_publicos?.alumno||{};
   if(publicStudent.matricula&&!same(publicStudent.matricula,student.matricula))throw fail('La matrícula del documento no coincide con el expediente.',409);
   if(publicStudent.nombre&&!nameMatches(student.nombre_completo,publicStudent.nombre))throw fail('El nombre del documento no coincide con el expediente.',409);
@@ -148,6 +149,8 @@ async function confirmDelivery(db,user,profile,body,req,cycle){
   if(!groupLink)throw fail('Este grupo no participa en la jornada.',403);
   const advisor=await read(db.from('jaguar_tutoria_asesores').select('docente_id').eq('ciclo',cycle).eq('grupo_id',groupId).maybeSingle());
   if(Number(advisor?.docente_id)!==Number(teacher.id))throw fail('No eres el asesor vigente de este grupo.',403);
+  const existing=await read(db.from('jaguar_entrega_boletas').select('id,estado,boleta_folio,boleta_documento_id,boleta_entregada_folio,boleta_entregada_documento_id').eq('config_id',config.id).eq('alumno_id',studentId).maybeSingle());
+  if(existing?.estado==='entregada')throw fail('La entrega de este alumno ya está registrada. Solicita a Control Escolar una reapertura si se trata de una corrección.',409);
   const student=await read(db.from('alumnos').select('id,nombre_completo,matricula,grupo_id,activo').eq('id',studentId).eq('grupo_id',groupId).maybeSingle());
   if(!student||student.activo===false)throw fail('El alumno no pertenece al grupo o está inactivo.',404);
   if(config.requiere_boleta_previa&&body.boleta_confirmada!==true)throw fail('Confirma que revisaste visualmente la boleta presentada.',409);
@@ -165,8 +168,10 @@ async function confirmDelivery(db,user,profile,body,req,cycle){
   if(config.requiere_credencial_reverso)credentialDoc=await verifyDocument(db,body.credencial_folio,'credencial',student);
   if(body.acompanante_presente===true&&body.acompanante_verificado!==true)throw fail('Confirma la revisión visual de la identificación del acompañante.',409);
   let boletaDoc=null;
+  const allowRenewed=existing?.estado==='reabierta'&&!!existing.boleta_documento_id&&String(body.boleta_folio||'').trim()===String(existing.boleta_folio||'');
   if(config.requiere_boleta_previa){
-    boletaDoc=await verifyDocument(db,body.boleta_folio,'boleta',student);
+    boletaDoc=await verifyDocument(db,body.boleta_folio,'boleta',student,{allowRenewed});
+    if(allowRenewed&&(Number(boletaDoc.id)!==Number(existing.boleta_documento_id)||boletaDoc.datos_publicos?.baja?.sustituido_por!==existing.boleta_entregada_folio))throw fail('La boleta anterior cancelada no corresponde a la renovación registrada. Solicita revisión de Control Escolar.',409);
     const boletaMatricula=String(body.boleta_matricula||'').trim();
     if(boletaMatricula&&!same(boletaMatricula,student.matricula))throw fail('La matrícula extraída de la boleta no coincide con el alumno.',409);
     if(config.boleta_previa_periodo_id){
@@ -187,8 +192,6 @@ async function confirmDelivery(db,user,profile,body,req,cycle){
     return cycleMatches&&periodMatches&&newerThanPrevious;
   });
   if(!currentBoletaDoc)throw fail('No se encontró una boleta vigente emitida para el periodo de entrega. Control Escolar debe generar primero la boleta actual.',409);
-  const existing=await read(db.from('jaguar_entrega_boletas').select('id,estado').eq('config_id',config.id).eq('alumno_id',student.id).maybeSingle());
-  if(existing?.estado==='entregada')throw fail('La entrega de este alumno ya está registrada. Solicita a Control Escolar una reapertura si se trata de una corrección.',409);
   const now=new Date().toISOString();
   const row={
     config_id:config.id,ciclo:cycle,periodo_id:config.periodo_id,alumno_id:student.id,grupo_id:groupId,asesor_docente_id:teacher.id,
@@ -200,8 +203,8 @@ async function confirmDelivery(db,user,profile,body,req,cycle){
     acompanante_presente:body.acompanante_presente===true,acompanante_verificado:body.acompanante_presente===true&&body.acompanante_verificado===true,
     observaciones:String(body.observaciones||'').trim().slice(0,500)||null,estado:'entregada',entregada_at:now,creado_por:user.id,actualizado_por:user.id,actualizado_at:now
   };
-  const previousPublic=boletaDoc?{...(boletaDoc.datos_publicos||{}),baja:{motivo:'renovación',fecha:now,actor_rol:profile.rol,sustituido_por:currentBoletaDoc.folio}}:null;
-  const rpcResult=await read(db.rpc('jaguar_confirmar_entrega_boleta',{p_entrega:row,p_documento_anterior_id:boletaDoc?.id||null,p_documento_anterior_datos:previousPublic,p_evento_detalles:{boleta_anterior_folio:row.boleta_folio,boleta_entregada_folio:row.boleta_entregada_folio,credencial_folio:row.credencial_folio,frente_validado:row.credencial_frente_validada,reverso_validado:row.credencial_reverso_validada,acompanante_presente:row.acompanante_presente,boleta_anterior_cancelada_por_renovacion:!!boletaDoc}}));
+  const previousPublic=boletaDoc?.estado==='valido'?{...(boletaDoc.datos_publicos||{}),baja:{motivo:'renovación',fecha:now,actor_rol:profile.rol,sustituido_por:currentBoletaDoc.folio}}:null;
+  const rpcResult=await read(db.rpc('jaguar_confirmar_entrega_boleta',{p_entrega:row,p_documento_anterior_id:boletaDoc?.estado==='valido'?boletaDoc.id:null,p_documento_anterior_datos:previousPublic,p_evento_detalles:{boleta_anterior_folio:row.boleta_folio,boleta_entregada_folio:row.boleta_entregada_folio,credencial_folio:row.credencial_folio,frente_validado:row.credencial_frente_validada,reverso_validado:row.credencial_reverso_validada,acompanante_presente:row.acompanante_presente,boleta_anterior_cancelada_por_renovacion:!!boletaDoc}}));
   const saved=Array.isArray(rpcResult)?rpcResult[0]:rpcResult;
   await audit(db,{userId:user.id,role:profile.rol,action:'entrega_boleta_confirmada',module:'tutoria',entity:'jaguar_entrega_boletas',entityId:saved.id,description:`Entrega de boleta confirmada para ${student.matricula}.`,after:{estado:saved.estado,boleta_anterior_folio:row.boleta_folio,boleta_entregada_folio:row.boleta_entregada_folio,credencial_folio:row.credencial_folio},req});
   return saved;
