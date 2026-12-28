@@ -71,8 +71,14 @@ async function deliveryHome(db,user,profile,cycle){
   const groups=detail.grupos.filter(g=>allowedIds.includes(Number(g.id)));
   if(!groups.length)return {cycle,manager,teacher,config:detail,groups:[],students:[],deliveries:[]};
   const students=await all(()=>db.from('alumnos').select('id,nombre_completo,matricula,grupo_id,activo,grupos(id,clave,grado,letra,turno)').eq('activo',true).in('grupo_id',allowedIds).order('nombre_completo'));
-  const deliveries=await all(()=>db.from('jaguar_entrega_boletas').select('id,alumno_id,grupo_id,asesor_docente_id,boleta_folio,credencial_folio,estado,entregada_at,acompanante_presente').eq('config_id',config.id).in('grupo_id',allowedIds).order('entregada_at',{ascending:false}));
-  return {cycle,manager,teacher,config:detail,groups,students,deliveries};
+  const deliveries=await all(()=>db.from('jaguar_entrega_boletas').select('id,alumno_id,grupo_id,asesor_docente_id,boleta_folio,boleta_entregada_folio,credencial_folio,estado,entregada_at,acompanante_presente').eq('config_id',config.id).in('grupo_id',allowedIds).order('entregada_at',{ascending:false}));
+  const studentIds=students.map(s=>Number(s.id));
+  const documents=studentIds.length?await all(()=>db.from('documentos_verificables').select('id,folio,alumno_id,fecha_emision,datos_publicos').eq('tipo','boleta').eq('estado','valido').in('alumno_id',studentIds).order('fecha_emision',{ascending:false})): [];
+  const currentBoletas=students.map(student=>{
+    const doc=documents.find(d=>Number(d.alumno_id)===Number(student.id)&&(d.datos_publicos?.ciclo_escolar===cycle)&&(d.datos_publicos?.periodos||[]).some(p=>Number(p.id)===Number(config.periodo_id)));
+    return doc?{alumno_id:student.id,folio:doc.folio,documento_id:doc.id,fecha_emision:doc.fecha_emision}:null;
+  }).filter(Boolean);
+  return {cycle,manager,teacher,config:detail,groups,students,deliveries,currentBoletas};
 }
 async function saveConfig(db,user,profile,body,req,cycle){
   if(!deliveryManagers.includes(profile.rol))throw fail('Solo Control Escolar o Dirección puede configurar la entrega.',403);
