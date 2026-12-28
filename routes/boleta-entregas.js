@@ -93,8 +93,8 @@ async function saveConfig(db,user,profile,body,req,cycle){
   if(fechaInicio&&fechaFin&&fechaFin<fechaInicio)throw fail('La fecha de cierre no puede ser anterior al inicio.');
   const existing=await read(db.from('jaguar_entrega_boletas_config').select('id').eq('ciclo',cycle).eq('periodo_id',periodId).maybeSingle());
   if(existing){
-    const count=await read(db.from('jaguar_entrega_boletas').select('id',{count:'exact',head:true}).eq('config_id',existing.id));
-    if(Number(count?.length||0)>0)throw fail('La configuración ya tiene entregas registradas. No se permite alterar su alcance histórico.',409);
+    const deliveries=await read(db.from('jaguar_entrega_boletas').select('id').eq('config_id',existing.id).limit(1));
+    if((deliveries||[]).length>0)throw fail('La configuración ya tiene entregas registradas. No se permite alterar su alcance histórico.',409);
   }
   const saved=await read(db.from('jaguar_entrega_boletas_config').upsert({
     ciclo:cycle,periodo_id:periodId,boleta_previa_periodo_id:previousId,fecha_inicio:fechaInicio,fecha_fin:fechaFin,estado:state,
@@ -188,7 +188,7 @@ async function cancelDocument(db,user,profile,body,req){
   const doc=await read(db.from('documentos_verificables').select('*').eq('folio',folio).maybeSingle());
   if(!doc||!['boleta','credencial'].includes(doc.tipo))throw fail('No se encontró una boleta o credencial verificable con ese folio.',404);
   if(doc.estado!=='valido')throw fail('El documento ya no está vigente.',409);
-  const payload={...(doc.datos_publicos||{}),baja:{motivo:reason,fecha:new Date().toISOString(),actor:user.id,sustituido_por:String(body.sustituido_por||'').trim()||null}};
+  const payload={...(doc.datos_publicos||{}),baja:{motivo:reason,fecha:new Date().toISOString(),actor_rol:profile.rol,sustituido_por:String(body.sustituido_por||'').trim()||null}};
   const updated=await read(db.from('documentos_verificables').update({estado:'cancelado',datos_publicos:payload,updated_by:user.id}).eq('id',doc.id).eq('estado','valido').select('id,folio,tipo,estado,datos_publicos').single());
   await audit(db,{userId:user.id,role:profile.rol,action:'documento_verificable_baja',module:'archivo_escolar',entity:'documentos_verificables',entityId:doc.id,description:`Baja de ${doc.tipo} ${folio}: ${reason}`,before:{estado:doc.estado},after:{estado:updated.estado,baja:payload.baja},req});
   return updated;
