@@ -111,12 +111,12 @@ export default async function auroraBanking(req,res){
     const ref=String(req.body?.reference||'').trim().toUpperCase();
     if(!/^AU-[0-9A-F]{32}$/.test(ref))throw BAD(400,'Referencia Aurora inválida.');
     const payment=await bankRequest('/api/merchant/received/'+encodeURIComponent(ref));
-    if(payment.state!=='received'||!['deposit','internal'].includes(payment.type))
+    if(payment.state!=='received'||!['deposit','internal','card_payment'].includes(payment.type))
       throw BAD(409,'La referencia no representa un depósito o transferencia confirmada.');
     if(cents(payment.amount)!==record.due)throw BAD(409,'El abono no coincide con el saldo pendiente del cargo escolar.');
     const {data:credited,error:dbErr}=await adminClient.rpc('jaguar_aurora_acreditar_pago_verificado',{
       p_intent:payment.operationId,p_cargo:cargoId,p_ref:payment.reference,p_amount:payment.amount,
-      p_actor:user.id,p_method:payment.type==='deposit'?'deposito':'transferencia'});
+      p_actor:user.id,p_method:payment.type==='deposit'?'deposito':payment.type==='card_payment'?'tarjeta':'transferencia'});
     if(dbErr)throw BAD(409,'Banco Aurora confirmó el abono, pero Jaguar no pudo acreditarlo: '+dbErr.message);
     return res.status(200).json({ok:true,verified:true,reference:payment.reference,amount:payment.amount,
       paymentId:credited?.pago_id,note:'Abono acreditado en la cuenta bancaria ITHLA y aplicado al cargo escolar.'});

@@ -57,7 +57,7 @@ window.jaguarAuroraPaymentForm=function jaguarAuroraPaymentForm(){
  const pending=(d.charges||[]).filter(x=>Number(x.remaining||0)>0);
  modal('✨ Cobros con Banco Aurora',`
  <div class="space-y-4">
- <p class="text-sm text-[#A9BAC8]">Selecciona un cargo pendiente. Aurora mostrará al titular la pantalla de autorización; el instituto no recibe los datos de su tarjeta.</p>
+ <p class="text-sm text-[#A9BAC8]">Selecciona un cargo pendiente. El pagador podrá elegir tarjeta virtual Aurora o acceso a su cuenta con contraseña y código de autenticador. Jaguar nunca recibe los datos de la tarjeta.</p>
  <label class="block text-sm">Cargo pendiente
  <select id="ja_aurora_charge" class="select mt-2">
  ${pending.map(x=>`<option value="${Number(x.id)}">${esc(x.folio||'Cargo '+x.id)} · ${esc(x.alumnos?.nombre_completo||'')} · pendiente ${financeMoney(x.remaining)}</option>`).join('')}
@@ -93,7 +93,7 @@ window.jaguarAuroraPaymentForm=function jaguarAuroraPaymentForm(){
    box.replaceChildren();
    const p=document.createElement('p');p.textContent='Importe: '+r.amount+' MXN · Enlace temporal de pago';
    const a=document.createElement('a');a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';a.className='btn primary inline-block mt-2';a.textContent='Abrir pago en Banco Aurora';
-   box.append(p,a);box.hidden=false;
+   const copy=document.createElement('button');copy.type='button';copy.className='btn mt-2';copy.textContent='Copiar enlace de pago';copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(u.href);show('Enlace copiado. Ya puedes enviarlo al pagador.');}catch{show('No se pudo copiar automáticamente; abre el enlace y copia la dirección desde el navegador.');}});box.append(p,a,copy);box.hidden=false;
    show('Enlace generado. El titular puede pagar desde Banco Aurora.');
   }catch(e){show(e.message)}finally{btn.disabled=false;}
  });
