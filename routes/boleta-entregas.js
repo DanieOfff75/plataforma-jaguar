@@ -190,7 +190,8 @@ async function confirmDelivery(db,user,profile,body,req,cycle){
     const registeredName=String(boletaDoc.datos_publicos?.alumno?.nombre||'').trim();
     if(registeredName&&!same(boletaName,registeredName))throw fail('El nombre de la boleta no coincide con el registro documental original.',409);
     const boletaMatricula=String(body.boleta_matricula||'').trim();
-    if(boletaMatricula&&!same(boletaMatricula,student.matricula))throw fail('La matrícula extraída de la boleta no coincide con el alumno.',409);
+    if(!boletaMatricula)throw fail('Captura o corrige la matrícula que aparece en la boleta anterior.',409);
+    if(!same(boletaMatricula,student.matricula))throw fail('La matrícula extraída de la boleta no coincide con el alumno.',409);
     if(config.boleta_previa_periodo_id){
       const period=await read(db.from('periodos_escolares').select('id,nombre,ciclo_escolar').eq('id',config.boleta_previa_periodo_id).maybeSingle());
       if(!period)throw fail('El periodo de referencia configurado ya no existe.',409);
