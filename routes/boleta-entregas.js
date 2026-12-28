@@ -220,7 +220,7 @@ async function confirmDelivery(db,user,profile,body,req,cycle){
     boleta_folio:boletaDoc?.folio||null,boleta_documento_id:boletaDoc?.id||null,boleta_matricula:body.boleta_matricula||null,
     boleta_periodo_id:config.boleta_previa_periodo_id||null,boleta_periodo_confirmado:body.boleta_periodo_confirmado===true,
     boleta_entregada_folio:currentBoletaDoc.folio,boleta_entregada_documento_id:currentBoletaDoc.id,
-    credencial_folio:credentialDoc?.folio||null,credencial_matricula:credentialMatricula||null,credencial_nombre:credentialName||null,
+    credencial_folio:credentialDoc?.folio||null,credencial_matricula:credentialMatricula||null,
     credencial_frente_validada:config.requiere_credencial_frente&&body.credencial_frente_confirmada===true,credencial_reverso_validada:config.requiere_credencial_reverso&&body.credencial_reverso_confirmada===true,
     acompanante_presente:body.acompanante_presente===true,acompanante_verificado:body.acompanante_presente===true&&body.acompanante_verificado===true,
     observaciones:String(body.observaciones||'').trim().slice(0,500)||null,estado:'entregada',entregada_at:now,creado_por:user.id,actualizado_por:user.id,actualizado_at:now
