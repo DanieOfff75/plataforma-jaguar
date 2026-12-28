@@ -142,6 +142,7 @@ async function verifyDocument(db,folio,type,student,{allowRenewed=false}={}){
   const doc=await read(db.from('documentos_verificables').select('id,folio,tipo,estado,alumno_id,fecha_emision,datos_publicos').eq('folio',clean).maybeSingle());
   const renewed=allowRenewed&&doc?.estado==='cancelado'&&doc?.datos_publicos?.baja?.motivo==='renovación';
   if(!doc||doc.tipo!==type||(doc.estado!=='valido'&&!renewed)||Number(doc.alumno_id)!==Number(student.id))throw fail('El folio no corresponde a un documento vigente de este alumno.',409);
+  if(doc.fecha_expiracion&&new Date(doc.fecha_expiracion).getTime()<Date.now())throw fail('El documento está vencido y no puede utilizarse para validar la entrega.',409);
   const publicStudent=doc.datos_publicos?.alumno||{};
   if(publicStudent.matricula&&!same(publicStudent.matricula,student.matricula))throw fail('La matrícula del documento no coincide con el expediente.',409);
   if(publicStudent.nombre&&!nameMatches(student.nombre_completo,publicStudent.nombre))throw fail('El nombre del documento no coincide con el expediente.',409);
