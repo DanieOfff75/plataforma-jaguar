@@ -6,6 +6,7 @@ import {notificationId,notificationSummary} from '../lib/jaguar360_inbox.js';
 import {noticeVisibleTo,dashboardNotices} from '../lib/jaguar360_notice_scope.js';
 import {sortInstitutionalPeople} from '../lib/institutional_names.js';
 import crypto from 'node:crypto';
+import {drawCode128} from '../lib/code128.js';
 import {createGroupGradeBatch,listGroupGradeReviews,approveGroupGradeReview,groupGradeMatrix} from '../lib/group_grade_batch.js';
 import { buildExcelGradeRows } from '../lib/evaluation_excel_rules.js';
 import { academicGradesNavigation, academicGradeDetail, allowGradeExplorer } from '../lib/academic_grade_explorer.js';
@@ -1961,6 +1962,14 @@ async function buildPaymentReceiptPdf({admin,institution,payment,student,concept
       y-=qrSize+8;
       center(page,'Verificación digital',regular,7,y); y-=12;
     }catch{}
+  }
+
+  // El código lineal contiene únicamente el folio del recibo.
+  if(payment.folio){
+    center(page,'ESCANEE PARA CAPTURAR EL FOLIO',bold,6.5,y); y-=8;
+    drawCode128(page,String(payment.folio),{x:margin,y:y-21,width:lineWidth,height:20,color:rgb(.04,.06,.08)});
+    y-=28;
+    center(page,String(payment.folio),mono,6.2,y); y-=10;
   }
 
   line(page,y,true); y-=11;
