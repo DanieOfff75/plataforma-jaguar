@@ -27,13 +27,13 @@ function nameMatches(expected,observed){
 }
 function same(a,b){return String(a??'').trim().toUpperCase()===String(b??'').trim().toUpperCase();}
 const DELIVERY_TIME_ZONE='America/Mexico_City';
-function localClock(timeZone=DELIVERY_TIME_ZONE){
-  const parts=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());
+function localClock(timeZone=DELIVERY_TIME_ZONE,now=new Date()){
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now);
   const value=type=>parts.find(p=>p.type===type)?.value||'';
   return {date:value('year')+'-'+value('month')+'-'+value('day'),time:value('hour')+':'+value('minute')};
 }
-function deliveryWindow(config){
-  const clock=localClock(config?.zona_horaria||DELIVERY_TIME_ZONE);
+export function deliveryWindow(config,now=new Date()){
+  const clock=localClock(config?.zona_horaria||DELIVERY_TIME_ZONE,now);
   if(config?.fecha_inicio&&clock.date<config.fecha_inicio)return {allowed:false,state:'programada',message:'La jornada todavía no inicia. Apertura: '+config.fecha_inicio+(config.hora_inicio?' a las '+String(config.hora_inicio).slice(0,5):'')+'.',...clock};
   if(config?.fecha_fin&&clock.date>config.fecha_fin)return {allowed:false,state:'vencida',message:'El periodo autorizado de entrega ya concluyó.',...clock};
   if(config?.hora_inicio&&clock.time<String(config.hora_inicio).slice(0,5))return {allowed:false,state:'programada',message:'La jornada abrirá hoy a las '+String(config.hora_inicio).slice(0,5)+'.',...clock};
