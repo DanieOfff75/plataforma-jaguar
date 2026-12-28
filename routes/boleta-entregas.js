@@ -149,6 +149,10 @@ async function confirmDelivery(db,user,profile,body,req,cycle){
   if(config.requiere_credencial_reverso&&body.credencial_reverso_confirmada!==true)throw fail('Confirma que revisaste el reverso de la credencial.',409);
   const credentialMatricula=String(body.credencial_matricula||'').trim();
   const credentialName=String(body.credencial_nombre||'').trim();
+  const credentialBackMatricula=String(body.credencial_codigo_matricula||'').trim();
+  if(config.requiere_credencial_frente&&!credentialName)throw fail('Captura o corrige el nombre leído del frente de la credencial.',409);
+  if(config.requiere_credencial_reverso&&!credentialBackMatricula)throw fail('Captura o corrige la matrícula/código leído del reverso de la credencial.',409);
+  if(config.requiere_credencial_frente&&config.requiere_credencial_reverso&&!same(credentialMatricula,credentialBackMatricula))throw fail('La matrícula del frente no coincide con el código del reverso de la credencial.',409);
   if(config.requiere_credencial_frente&&(!credentialMatricula||!same(credentialMatricula,student.matricula)))throw fail('La matrícula de la credencial no coincide. Corrige el dato leído y vuelve a validar.',409);
   if(credentialName&&!nameMatches(student.nombre_completo,credentialName))throw fail('El nombre de la credencial no coincide. Revisa la fotografía y corrige el texto.',409);
   let credentialDoc=null;
