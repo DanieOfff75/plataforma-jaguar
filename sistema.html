@@ -317,6 +317,7 @@ function jaguarTechnicalProfile(){
 }
 async function pageHtml(p){
   if(p==='tutoria')return window.jaguarTutoria.page();
+  if(p==='entrega_boletas'&&['docente','control_escolar','direccion_escolar'].includes(S.role))return window.jaguarBoletaDeliveryPage();
   if(p==='modo_materia_360'&&['direccion_escolar','coordinacion_academica','control_escolar','control'].includes(S.role))return jaguarSubjectMode.page();
   if(p==='planificacion_360'&&['direccion_escolar','coordinacion_academica','control_escolar','control'].includes(S.role))return jaguarLifecycle.page();
   if(S.role==='tecnico' && p==='inicio')return jaguarTechnicalHome();
@@ -5466,7 +5467,10 @@ titles.modo_materia_360='Modo de evaluación por materia';
 <script>
 for(const r of ['docente','direccion_escolar','coordinacion_academica','servicios_docentes']){if(roleNav[r]&&!roleNav[r].some(x=>x[0]==='tutoria'))roleNav[r].splice(1,0,['tutoria',r==='docente'?'Tutoría y grupos asesorados':'Asignación de asesores']);}
 titles.tutoria='Tutoría escolar';
+for(const r of ['docente','control_escolar','direccion_escolar']){if(roleNav[r]&&!roleNav[r].some(x=>x[0]==='entrega_boletas'))roleNav[r].splice(1,0,['entrega_boletas','📦 Entrega de boletas']);}
+titles.entrega_boletas='Entrega de boletas';
 </script>
+<script src="/assets/jaguar-boleta-entregas.js"></script>
 <script defer src="/assets/aurora-payments.js"></script>
 <script defer src="/assets/aurora-cash-transfer.js"></script>
 </body>
