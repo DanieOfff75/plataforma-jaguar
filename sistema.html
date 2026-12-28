@@ -114,20 +114,37 @@ const serviceNav=[['inicio','⌂ Inicio'],['solicitudes_taller','🔔 Solicitude
 const roleNav={tecnico:[['inicio','⌂ Inicio'],['sms_gateway','▣ Pasarela SMS'],['perfil','👤 Perfil']],docente:[['inicio','⌂ Inicio'],['grupos','👥 Mis grupos'],['calificaciones','📊 Consulta de notas'],['asistencia','✓ Asistencia'],['horario','🗓️ Mi horario'],['clarificaciones','💬 Aclaraciones'],['planeaciones','📝 Planeaciones'],['archivo_solicitudes','📁 Archivo Escolar'],['avisos','📢 Avisos'],['perfil','👤 Perfil']],alumno:[['inicio','⌂ Inicio'],['horario','🗓️ Mi horario'],['calificaciones','📊 Mis calificaciones'],['asistencia','✓ Mi asistencia'],['solicitudes_taller','📨 Solicitudes'],['archivo_solicitudes','📁 Archivo Escolar'],['avisos','📢 Avisos'],['perfil','👤 Perfil']],servicios_docentes:[['inicio','⌂ Inicio'],['docentes','👨‍🏫 Docentes'],['carga_docente','🕐 Carga docente'],['grupos','👥 Grupos'],['listas','📥 Listas'],['planeaciones','📝 Planeaciones'],['avisos','📢 Avisos'],['perfil','👤 Perfil']],servicios_estudiantiles:[['inicio','⌂ Inicio'],['solicitudes_taller','📨 Solicitudes'],['alumnos','🎓 Alumnos'],['talleres','🎨 Talleres'],['horarios','🗓️ Horarios'],['avisos','📢 Avisos'],['perfil','👤 Perfil']],prefectura:[['inicio','⌂ Inicio'],['cambios_especiales','🚨 Cambios especiales'],['incidencias','⚠️ Incidencias'],['avisos','📢 Avisos'],['perfil','👤 Perfil']],coordinacion_academica:[['inicio','⌂ Inicio'],['materias','📚 Materias'],['docentes','👨‍🏫 Docentes'],['grupos','👥 Grupos'],['cargas','🧩 Asignaciones'],['horarios','🗓️ Horarios'],['listas','📥 Listas'],['avisos','📢 Avisos'],['config','⚙ Criterios académicos'],['perfil','👤 Perfil']],direccion_escolar:[['inicio','⌂ Inicio'],['resumen','▦ Resumen general'],['cambios_especiales','🚨 Cambios especiales'],['usuarios','🔐 Usuarios'],['docentes','👨‍🏫 Docentes'],['alumnos','👥 Grupos y alumnos'],['grupos','👥 Grupos'],['materias','📚 Materias'],['horarios','🗓️ Horarios'],['incidencias','⚠️ Prefectura'],['solicitudes_taller','📋 Solicitudes'],['avisos','📢 Avisos'],['config','⚙ Configuración']]};
 const titles={sms_gateway:'Pasarela SMS',encargados:'Encargados departamentales',clarificaciones:'Aclaraciones de calificación',archivo:'Archivo Escolar',archivo_solicitudes:'Archivo Escolar',documentos_oficiales:'Documentos oficiales',retencion:'Catálogo de retención documental',planeaciones:'Planeaciones docentes',centro_didactico:'Centro de Creación Didáctica',inicio:'Panel principal',resumen:'Resumen institucional',docentes:'Docentes',alumnos:'Grupos y alumnos',credenciales:'Credenciales escolares',grupos:'Grupos',materias:'Materias',horarios:'Horarios',calificaciones:'Calificaciones',asistencia:'Asistencia',talleres:'Talleres extracurriculares',solicitudes_taller:'Servicios Estudiantiles',avisos:'Avisos',usuarios:'Usuarios',config:'Configuración',listas:'Listas por grupo',perfil:'Mi perfil',horario:'Horario',alumno:'Alumno vinculado',config_docente:'Configuración docente',carga_docente:'Carga docente',cargas:'Asignaciones académicas',incidencias:'Prefectura · Incidencias'};
 async function loadSupabaseModule(){
+  const failures=[];
+  try{
+    if(typeof window.supabase?.createClient!=='function'){
+      await Promise.race([
+        new Promise((resolve,reject)=>{
+          const script=document.createElement('script');
+          script.src='/api/supabase-sdk';
+          script.async=true;
+          script.onload=resolve;
+          script.onerror=()=>reject(new Error('No se pudo descargar el SDK local.'));
+          document.head.appendChild(script);
+        }),
+        new Promise((_,reject)=>setTimeout(()=>reject(new Error('Tiempo de espera del SDK local agotado.')),8000))
+      ]);
+    }
+    if(typeof window.supabase?.createClient==='function')return {createClient:window.supabase.createClient};
+    failures.push('SDK local: no se encontró createClient.');
+  }catch(error){failures.push('SDK local: '+(error?.message||'falló la carga'));}
   const sources=[
     'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.0/+esm',
     'https://esm.sh/@supabase/supabase-js@2.50.0?bundle',
     'https://unpkg.com/@supabase/supabase-js@2.50.0/+esm'
   ];
-  const failures=[];
   for(const source of sources){
     try{
-      const mod=await import(source);
+      const mod=await Promise.race([import(source),new Promise((_,reject)=>setTimeout(()=>reject(new Error('Tiempo de espera agotado')),12000))]);
       if(typeof mod.createClient!=='function')throw new Error('El módulo no exportó createClient');
       return mod;
     }catch(error){failures.push(source+' — '+(error?.message||'falló la descarga'));}
   }
-  throw new Error('No fue posible descargar el SDK de autenticación desde los proveedores disponibles. Comprueba conexión, DNS o bloqueadores del navegador. '+failures.join(' | '));
+  throw new Error('No fue posible descargar el SDK de autenticación. Comprueba conexión, DNS o bloqueadores del navegador. '+failures.join(' | '));
 }
 async function initAuth(){
   const loginButton=document.getElementById('loginBtn');

@@ -57,5 +57,10 @@
       "source": "/api/aurora-banking",
       "destination": "/api/router?__jaguar_route=aurora-banking"
     }
-  ]
+  ],
+  "functions": {
+    "api/supabase-sdk.js": {
+      "includeFiles": "node_modules/@supabase/supabase-js/dist/umd/supabase.js"
+    }
+  }
 }
