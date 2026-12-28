@@ -73,9 +73,18 @@ async function deliveryHome(db,user,profile,cycle){
   const students=await all(()=>db.from('alumnos').select('id,nombre_completo,matricula,grupo_id,activo,grupos(id,clave,grado,letra,turno)').eq('activo',true).in('grupo_id',allowedIds).order('nombre_completo'));
   const deliveries=await all(()=>db.from('jaguar_entrega_boletas').select('id,alumno_id,grupo_id,asesor_docente_id,boleta_folio,boleta_entregada_folio,credencial_folio,estado,entregada_at,acompanante_presente').eq('config_id',config.id).in('grupo_id',allowedIds).order('entregada_at',{ascending:false}));
   const studentIds=students.map(s=>Number(s.id));
+  const cycleStartRow=await read(db.from('periodos_escolares').select('fecha_inicio').eq('ciclo_escolar',cycle).order('fecha_inicio',{ascending:true}).limit(1).maybeSingle());
+  const cycleStart=cycleStartRow?.fecha_inicio?new Date(cycleStartRow.fecha_inicio).getTime():0;
   const documents=studentIds.length?await all(()=>db.from('documentos_verificables').select('id,folio,alumno_id,fecha_emision,datos_publicos').eq('tipo','boleta').eq('estado','valido').in('alumno_id',studentIds).order('fecha_emision',{ascending:false})): [];
   const currentBoletas=students.map(student=>{
-    const doc=documents.find(d=>Number(d.alumno_id)===Number(student.id)&&(d.datos_publicos?.ciclo_escolar===cycle)&&(d.datos_publicos?.periodos||[]).some(p=>Number(p.id)===Number(config.periodo_id)));
+    const doc=documents.find(d=>{
+      if(Number(d.alumno_id)!==Number(student.id))return false;
+      const payload=d.datos_publicos||{},periodIds=(payload.periodos||[]).map(p=>Number(p.id));
+      const legacyCycle=!payload.ciclo_escolar&&cycleStart&&new Date(d.fecha_emision).getTime()>=cycleStart;
+      const cycleMatches=payload.ciclo_escolar===cycle||legacyCycle;
+      const periodMatches=periodIds.includes(Number(config.periodo_id))||legacyCycle;
+      return cycleMatches&&periodMatches;
+    });
     return doc?{alumno_id:student.id,folio:doc.folio,documento_id:doc.id,fecha_emision:doc.fecha_emision}:null;
   }).filter(Boolean);
   return {cycle,manager,teacher,config:detail,groups,students,deliveries,currentBoletas};
@@ -185,12 +194,15 @@ async function confirmDelivery(db,user,profile,body,req,cycle){
     }
   }
   if(boletaDoc&&body.boleta_retirada!==true)throw fail('Confirma que la boleta anterior fue recibida para renovación; al completar la entrega quedará cancelada.',409);
+  const cycleStartRow=await read(db.from('periodos_escolares').select('fecha_inicio').eq('ciclo_escolar',cycle).order('fecha_inicio',{ascending:true}).limit(1).maybeSingle());
+  const cycleStart=cycleStartRow?.fecha_inicio?new Date(cycleStartRow.fecha_inicio).getTime():0;
   const currentDocuments=await all(()=>db.from('documentos_verificables').select('id,folio,alumno_id,fecha_emision,datos_publicos').eq('alumno_id',student.id).eq('tipo','boleta').eq('estado','valido').order('fecha_emision',{ascending:false}).limit(100));
   const currentBoletaDoc=currentDocuments.find(doc=>{
-    const periodIds=(doc.datos_publicos?.periodos||[]).map(p=>Number(p.id)).filter(Number.isFinite);
-    const cycleMatches=doc.datos_publicos?.ciclo_escolar===cycle;
-    const periodMatches=periodIds.includes(Number(config.periodo_id));
-    const newerThanPrevious=!boletaDoc||Number(doc.id)!==Number(boletaDoc.id)&&new Date(doc.fecha_emision).getTime()>new Date(boletaDoc.fecha_emision).getTime();
+    const payload=doc.datos_publicos||{},periodIds=(payload.periodos||[]).map(p=>Number(p.id)).filter(Number.isFinite);
+    const legacyCycle=!payload.ciclo_escolar&&cycleStart&&new Date(doc.fecha_emision).getTime()>=cycleStart;
+    const cycleMatches=payload.ciclo_escolar===cycle||legacyCycle;
+    const periodMatches=periodIds.includes(Number(config.periodo_id))||legacyCycle;
+    const newerThanPrevious=!boletaDoc||(Number(doc.id)!==Number(boletaDoc.id)&&new Date(doc.fecha_emision).getTime()>new Date(boletaDoc.fecha_emision).getTime());
     return cycleMatches&&periodMatches&&newerThanPrevious;
   });
   if(!currentBoletaDoc)throw fail('No se encontró una boleta vigente emitida para el periodo de entrega. Control Escolar debe generar primero la boleta actual.',409);
