@@ -177,20 +177,33 @@ async function confirmDelivery(db,user,profile,body,req,cycle){
       if(!periodIds.length&&(!body.boleta_periodo_confirmado||Number(body.boleta_periodo_id)!==Number(period.id)))throw fail('La boleta es auténtica, pero el periodo no está disponible en su registro histórico. Confirma visualmente el periodo impreso y selecciona el periodo configurado.',409);
     }
   }
+  if(boletaDoc&&body.boleta_retirada!==true)throw fail('Confirma que la boleta anterior fue recibida para renovación; al completar la entrega quedará cancelada.',409);
+  const currentDocuments=await all(()=>db.from('documentos_verificables').select('id,folio,alumno_id,fecha_emision,datos_publicos').eq('alumno_id',student.id).eq('tipo','boleta').eq('estado','valido').order('fecha_emision',{ascending:false}).limit(100));
+  const currentBoletaDoc=currentDocuments.find(doc=>{
+    const periodIds=(doc.datos_publicos?.periodos||[]).map(p=>Number(p.id)).filter(Number.isFinite);
+    const cycleMatches=doc.datos_publicos?.ciclo_escolar===cycle;
+    const periodMatches=periodIds.includes(Number(config.periodo_id));
+    const newerThanPrevious=!boletaDoc||Number(doc.id)!==Number(boletaDoc.id)&&new Date(doc.fecha_emision).getTime()>new Date(boletaDoc.fecha_emision).getTime();
+    return cycleMatches&&periodMatches&&newerThanPrevious;
+  });
+  if(!currentBoletaDoc)throw fail('No se encontró una boleta vigente emitida para el periodo de entrega. Control Escolar debe generar primero la boleta actual.',409);
   const existing=await read(db.from('jaguar_entrega_boletas').select('id,estado').eq('config_id',config.id).eq('alumno_id',student.id).maybeSingle());
   if(existing?.estado==='entregada')throw fail('La entrega de este alumno ya está registrada. Solicita a Control Escolar una reapertura si se trata de una corrección.',409);
+  const now=new Date().toISOString();
   const row={
     config_id:config.id,ciclo:cycle,periodo_id:config.periodo_id,alumno_id:student.id,grupo_id:groupId,asesor_docente_id:teacher.id,
     boleta_folio:boletaDoc?.folio||null,boleta_documento_id:boletaDoc?.id||null,boleta_matricula:body.boleta_matricula||null,
     boleta_periodo_id:config.boleta_previa_periodo_id||null,boleta_periodo_confirmado:body.boleta_periodo_confirmado===true,
+    boleta_entregada_folio:currentBoletaDoc.folio,boleta_entregada_documento_id:currentBoletaDoc.id,
     credencial_folio:credentialDoc?.folio||null,credencial_matricula:credentialMatricula||null,credencial_nombre:credentialName||null,
     credencial_frente_validada:config.requiere_credencial_frente&&body.credencial_frente_confirmada===true,credencial_reverso_validada:config.requiere_credencial_reverso&&body.credencial_reverso_confirmada===true,
     acompanante_presente:body.acompanante_presente===true,acompanante_verificado:body.acompanante_presente===true&&body.acompanante_verificado===true,
-    observaciones:String(body.observaciones||'').trim().slice(0,500)||null,estado:'entregada',entregada_at:new Date().toISOString(),creado_por:user.id,actualizado_por:user.id,actualizado_at:new Date().toISOString()
+    observaciones:String(body.observaciones||'').trim().slice(0,500)||null,estado:'entregada',entregada_at:now,creado_por:user.id,actualizado_por:user.id,actualizado_at:now
   };
-  const saved=await read(db.from('jaguar_entrega_boletas').upsert(row,{onConflict:'config_id,alumno_id'}).select('*').single());
-  await read(db.from('jaguar_entrega_boletas_eventos').insert({entrega_id:saved.id,config_id:config.id,alumno_id:student.id,actor_id:user.id,evento:'entrega_confirmada',detalles:{boleta_folio:row.boleta_folio,credencial_folio:row.credencial_folio,frente_validado:row.credencial_frente_validada,reverso_validado:row.credencial_reverso_validada,acompanante_presente:row.acompanante_presente}}));
-  await audit(db,{userId:user.id,role:profile.rol,action:'entrega_boleta_confirmada',module:'tutoria',entity:'jaguar_entrega_boletas',entityId:saved.id,description:`Entrega de boleta confirmada para ${student.matricula}.`,after:{estado:saved.estado,boleta_folio:row.boleta_folio,credencial_folio:row.credencial_folio},req});
+  const previousPublic=boletaDoc?{...(boletaDoc.datos_publicos||{}),baja:{motivo:'renovación',fecha:now,actor_rol:profile.rol,sustituido_por:currentBoletaDoc.folio}}:null;
+  const rpcResult=await read(db.rpc('jaguar_confirmar_entrega_boleta',{p_entrega:row,p_documento_anterior_id:boletaDoc?.id||null,p_documento_anterior_datos:previousPublic,p_evento_detalles:{boleta_anterior_folio:row.boleta_folio,boleta_entregada_folio:row.boleta_entregada_folio,credencial_folio:row.credencial_folio,frente_validado:row.credencial_frente_validada,reverso_validado:row.credencial_reverso_validada,acompanante_presente:row.acompanante_presente,boleta_anterior_cancelada_por_renovacion:!!boletaDoc}}));
+  const saved=Array.isArray(rpcResult)?rpcResult[0]:rpcResult;
+  await audit(db,{userId:user.id,role:profile.rol,action:'entrega_boleta_confirmada',module:'tutoria',entity:'jaguar_entrega_boletas',entityId:saved.id,description:`Entrega de boleta confirmada para ${student.matricula}.`,after:{estado:saved.estado,boleta_anterior_folio:row.boleta_folio,boleta_entregada_folio:row.boleta_entregada_folio,credencial_folio:row.credencial_folio},req});
   return saved;
 }
 async function reopenDelivery(db,user,profile,body,req){
