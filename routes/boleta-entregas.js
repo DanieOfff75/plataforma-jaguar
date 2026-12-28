@@ -91,10 +91,19 @@ async function saveConfig(db,user,profile,body,req,cycle){
   const state=['borrador','abierta','cerrada'].includes(body.estado)?body.estado:'borrador';
   const fechaInicio=body.fecha_inicio||null,fechaFin=body.fecha_fin||null;
   if(fechaInicio&&fechaFin&&fechaFin<fechaInicio)throw fail('La fecha de cierre no puede ser anterior al inicio.');
-  const existing=await read(db.from('jaguar_entrega_boletas_config').select('id').eq('ciclo',cycle).eq('periodo_id',periodId).maybeSingle());
+  const existing=await read(db.from('jaguar_entrega_boletas_config').select('*').eq('ciclo',cycle).eq('periodo_id',periodId).maybeSingle());
   if(existing){
     const deliveries=await read(db.from('jaguar_entrega_boletas').select('id').eq('config_id',existing.id).limit(1));
-    if((deliveries||[]).length>0)throw fail('La configuración ya tiene entregas registradas. No se permite alterar su alcance histórico.',409);
+    if((deliveries||[]).length>0){
+      const currentGroups=await all(()=>db.from('jaguar_entrega_boletas_grupos').select('grupo_id').eq('config_id',existing.id).order('grupo_id'));
+      const oldIds=currentGroups.map(x=>Number(x.grupo_id)).sort((a,b)=>a-b),newIds=[...groupIds].sort((a,b)=>a-b);
+      const sameGroups=oldIds.length===newIds.length&&oldIds.every((x,i)=>x===newIds[i]);
+      const sameRules=Number(existing.boleta_previa_periodo_id||0)===Number(previousId||0)&&existing.requiere_boleta_previa===(body.requiere_boleta_previa!==false)&&existing.requiere_credencial_frente===(body.requiere_credencial_frente!==false)&&existing.requiere_credencial_reverso===(body.requiere_credencial_reverso!==false);
+      if(!sameGroups||!sameRules)throw fail('La jornada ya tiene entregas. Solo puedes cambiar su estado o fechas; los grupos y requisitos quedan congelados para conservar la auditoría.',409);
+      const updated=await read(db.from('jaguar_entrega_boletas_config').update({fecha_inicio:fechaInicio,fecha_fin:fechaFin,estado:state,actualizado_por:user.id,actualizado_at:new Date().toISOString()}).eq('id',existing.id).select('*').single());
+      await audit(db,{userId:user.id,role:profile.rol,action:'actualizar_estado_entrega_boletas',module:'control_escolar',entity:'jaguar_entrega_boletas_config',entityId:updated.id,description:'Se actualizó estado o fechas de una jornada con entregas registradas.',before:existing,after:updated,req});
+      return {config:await configDetails(db,updated)};
+    }
   }
   const saved=await read(db.from('jaguar_entrega_boletas_config').upsert({
     ciclo:cycle,periodo_id:periodId,boleta_previa_periodo_id:previousId,fecha_inicio:fechaInicio,fecha_fin:fechaFin,estado:state,
