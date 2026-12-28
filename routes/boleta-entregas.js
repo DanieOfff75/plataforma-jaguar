@@ -135,6 +135,9 @@ async function confirmDelivery(db,user,profile,body,req,cycle){
   if(Number(advisor?.docente_id)!==Number(teacher.id))throw fail('No eres el asesor vigente de este grupo.',403);
   const student=await read(db.from('alumnos').select('id,nombre_completo,matricula,grupo_id,activo').eq('id',studentId).eq('grupo_id',groupId).maybeSingle());
   if(!student||student.activo===false)throw fail('El alumno no pertenece al grupo o está inactivo.',404);
+  if(config.requiere_boleta_previa&&body.boleta_confirmada!==true)throw fail('Confirma que revisaste visualmente la boleta presentada.',409);
+  if(config.requiere_credencial_frente&&body.credencial_frente_confirmada!==true)throw fail('Confirma que revisaste el frente de la credencial.',409);
+  if(config.requiere_credencial_reverso&&body.credencial_reverso_confirmada!==true)throw fail('Confirma que revisaste el reverso de la credencial.',409);
   const credentialMatricula=String(body.credencial_matricula||'').trim();
   const credentialName=String(body.credencial_nombre||'').trim();
   if(config.requiere_credencial_frente&&(!credentialMatricula||!same(credentialMatricula,student.matricula)))throw fail('La matrícula de la credencial no coincide. Corrige el dato leído y vuelve a validar.',409);
@@ -161,7 +164,7 @@ async function confirmDelivery(db,user,profile,body,req,cycle){
     boleta_folio:boletaDoc?.folio||null,boleta_documento_id:boletaDoc?.id||null,boleta_matricula:body.boleta_matricula||null,
     boleta_periodo_id:config.boleta_previa_periodo_id||null,boleta_periodo_confirmado:body.boleta_periodo_confirmado===true,
     credencial_folio:credentialDoc?.folio||null,credencial_matricula:credentialMatricula||null,credencial_nombre:credentialName||null,
-    credencial_frente_validada:config.requiere_credencial_frente,credencial_reverso_validada:config.requiere_credencial_reverso,
+    credencial_frente_validada:config.requiere_credencial_frente&&body.credencial_frente_confirmada===true,credencial_reverso_validada:config.requiere_credencial_reverso&&body.credencial_reverso_confirmada===true,
     acompanante_presente:body.acompanante_presente===true,acompanante_verificado:body.acompanante_presente===true&&body.acompanante_verificado===true,
     observaciones:String(body.observaciones||'').trim().slice(0,500)||null,estado:'entregada',entregada_at:new Date().toISOString(),creado_por:user.id,actualizado_por:user.id,actualizado_at:new Date().toISOString()
   };
