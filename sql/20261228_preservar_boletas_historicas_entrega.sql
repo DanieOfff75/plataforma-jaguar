@@ -1,5 +1,6 @@
--- Plataforma Jaguar: conservar boletas históricas verificables al registrar su entrega física.
--- La entrega registra el folio anterior y su recepción, pero no invalida el documento digital.
+-- Reemplaza el RPC para persistir datos mínimos de la persona que recibe la boleta.
+-- Conserva la validez digital de las boletas anteriores: solo registra su recepción física.
+-- No almacena fotos, CURP ni números de identificación.
 
 -- Boleta entregada actual + baja transaccional de la boleta anterior por renovación.
 alter table public.jaguar_entrega_boletas
@@ -28,7 +29,7 @@ begin
   end if;
 
   -- La boleta anterior se conserva como documento histórico verificable.
-  -- Su recepción física se registra en el acuse; no se invalida el documento digital.
+  -- Su recepción física se registra en el acuse, sin invalidar el documento digital.
 
   insert into public.jaguar_entrega_boletas (
     config_id,ciclo,periodo_id,alumno_id,grupo_id,asesor_docente_id,
@@ -36,7 +37,7 @@ begin
     boleta_entregada_folio,boleta_entregada_documento_id,
     credencial_folio,credencial_matricula,credencial_nombre,
     credencial_frente_validada,credencial_reverso_validada,
-    acompanante_presente,acompanante_verificado,observaciones,
+    acompanante_presente,acompanante_verificado,acompanante_nombre,acompanante_parentesco,acompanante_documento_tipo,acompanante_identificacion_validada,observaciones,
     estado,entregada_at,creado_por,actualizado_por,actualizado_at
   )
   values (
@@ -60,6 +61,10 @@ begin
     coalesce((p_entrega->>'credencial_reverso_validada')::boolean,false),
     coalesce((p_entrega->>'acompanante_presente')::boolean,false),
     coalesce((p_entrega->>'acompanante_verificado')::boolean,false),
+    nullif(p_entrega->>'acompanante_nombre',''),
+    nullif(p_entrega->>'acompanante_parentesco',''),
+    nullif(p_entrega->>'acompanante_documento_tipo',''),
+    coalesce((p_entrega->>'acompanante_identificacion_validada')::boolean,false),
     nullif(p_entrega->>'observaciones',''),
     'entregada',
     coalesce(nullif(p_entrega->>'entregada_at','')::timestamptz,now()),
@@ -86,6 +91,10 @@ begin
     credencial_reverso_validada=excluded.credencial_reverso_validada,
     acompanante_presente=excluded.acompanante_presente,
     acompanante_verificado=excluded.acompanante_verificado,
+    acompanante_nombre=excluded.acompanante_nombre,
+    acompanante_parentesco=excluded.acompanante_parentesco,
+    acompanante_documento_tipo=excluded.acompanante_documento_tipo,
+    acompanante_identificacion_validada=excluded.acompanante_identificacion_validada,
     observaciones=excluded.observaciones,
     estado='entregada',
     entregada_at=excluded.entregada_at,
