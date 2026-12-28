@@ -26,6 +26,20 @@ function nameMatches(expected,observed){
   return common/Math.max(aa.length,bb.length)>=0.8;
 }
 function same(a,b){return String(a??'').trim().toUpperCase()===String(b??'').trim().toUpperCase();}
+const DELIVERY_TIME_ZONE='America/Mexico_City';
+function localClock(timeZone=DELIVERY_TIME_ZONE){
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());
+  const value=type=>parts.find(p=>p.type===type)?.value||'';
+  return {date:value('year')+'-'+value('month')+'-'+value('day'),time:value('hour')+':'+value('minute')};
+}
+function deliveryWindow(config){
+  const clock=localClock(config?.zona_horaria||DELIVERY_TIME_ZONE);
+  if(config?.fecha_inicio&&clock.date<config.fecha_inicio)return {allowed:false,state:'programada',message:'La jornada todavía no inicia. Apertura: '+config.fecha_inicio+(config.hora_inicio?' a las '+String(config.hora_inicio).slice(0,5):'')+'.',...clock};
+  if(config?.fecha_fin&&clock.date>config.fecha_fin)return {allowed:false,state:'vencida',message:'El periodo autorizado de entrega ya concluyó.',...clock};
+  if(config?.hora_inicio&&clock.time<String(config.hora_inicio).slice(0,5))return {allowed:false,state:'programada',message:'La jornada abrirá hoy a las '+String(config.hora_inicio).slice(0,5)+'.',...clock};
+  if(config?.hora_fin&&clock.time>=String(config.hora_fin).slice(0,5))return {allowed:false,state:'fuera_horario',message:'El horario de recepción terminó hoy a las '+String(config.hora_fin).slice(0,5)+'.',...clock};
+  return {allowed:config?.estado==='abierta',state:config?.estado==='abierta'?'abierta':'cerrada',message:config?.estado==='abierta'?'Jornada disponible para registrar entregas.':'La jornada está cerrada.',...clock};
+}
 async function currentCycle(db){
   const rows=await all(()=>db.from('periodos_escolares').select('id,ciclo_escolar,es_periodo_actual,activo').eq('es_periodo_actual',true).order('id',{ascending:false}));
   if(rows.length===1&&rows[0].ciclo_escolar)return rows[0].ciclo_escolar;
@@ -63,15 +77,15 @@ async function deliveryHome(db,user,profile,cycle){
     teacher=await teacherFor(db,user);
     assigned=await all(()=>db.from('jaguar_tutoria_asesores').select('grupo_id').eq('ciclo',cycle).eq('docente_id',teacher.id).order('grupo_id'));
   }
-  const configs=await all(()=>db.from('jaguar_entrega_boletas_config').select('*').eq('ciclo',cycle).eq('estado','abierta').order('periodo_id',{ascending:false}));
-  const config=configs[0]||null;
-  if(!config)return {cycle,manager,teacher,config:null,groups:[],students:[],deliveries:[]};
+  const configs=await all(()=>{let q=db.from('jaguar_entrega_boletas_config').select('*').eq('ciclo',cycle).order('periodo_id',{ascending:false});return q;});
+  const config=(manager?configs.find(x=>x.estado==='abierta')||configs[0]:configs.find(x=>x.estado==='abierta'))||null;
+  if(!config)return {cycle,manager,teacher,config:null,groups:[],students:[],deliveries:[],window:null};
   const detail=await configDetails(db,config);
   const allowedIds=manager?detail.grupos.map(g=>Number(g.id)):assigned.map(g=>Number(g.grupo_id)).filter(id=>detail.grupos.some(g=>Number(g.id)===id));
   const groups=detail.grupos.filter(g=>allowedIds.includes(Number(g.id)));
   if(!groups.length)return {cycle,manager,teacher,config:detail,groups:[],students:[],deliveries:[]};
   const students=await all(()=>db.from('alumnos').select('id,nombre_completo,matricula,grupo_id,activo,grupos(id,clave,grado,letra,turno)').eq('activo',true).in('grupo_id',allowedIds).order('nombre_completo'));
-  const deliveries=await all(()=>db.from('jaguar_entrega_boletas').select('id,alumno_id,grupo_id,asesor_docente_id,boleta_folio,boleta_entregada_folio,credencial_folio,estado,entregada_at,acompanante_presente').eq('config_id',config.id).in('grupo_id',allowedIds).order('entregada_at',{ascending:false}));
+  const deliveries=await all(()=>db.from('jaguar_entrega_boletas').select('id,alumno_id,grupo_id,asesor_docente_id,boleta_folio,boleta_entregada_folio,credencial_folio,estado,entregada_at,acompanante_presente,acompanante_verificado,acompanante_nombre,acompanante_parentesco,acompanante_documento_tipo,credencial_matricula,credencial_nombre,alumnos!jaguar_entrega_boletas_alumno_id_fkey(nombre_completo,matricula),grupos!jaguar_entrega_boletas_grupo_id_fkey(clave),docentes!jaguar_entrega_boletas_asesor_docente_id_fkey(nombre_completo)').eq('config_id',config.id).in('grupo_id',allowedIds).order('entregada_at',{ascending:false}));
   const studentIds=students.map(s=>Number(s.id));
   const cycleStartRow=await read(db.from('periodos_escolares').select('fecha_inicio').eq('ciclo_escolar',cycle).order('fecha_inicio',{ascending:true}).limit(1).maybeSingle());
   const cycleStart=cycleStartRow?.fecha_inicio?new Date(cycleStartRow.fecha_inicio).getTime():0;
@@ -87,7 +101,7 @@ async function deliveryHome(db,user,profile,cycle){
     });
     return doc?{alumno_id:student.id,folio:doc.folio,documento_id:doc.id,fecha_emision:doc.fecha_emision}:null;
   }).filter(Boolean);
-  return {cycle,manager,teacher,config:detail,groups,students,deliveries,currentBoletas};
+  return {cycle,manager,teacher,config:detail,groups,students,deliveries,currentBoletas,window:deliveryWindow(config)};
 }
 async function saveConfig(db,user,profile,body,req,cycle){
   if(!deliveryManagers.includes(profile.rol))throw fail('Solo Control Escolar o Dirección puede configurar la entrega.',403);
@@ -107,7 +121,11 @@ async function saveConfig(db,user,profile,body,req,cycle){
   if(groups.length!==groupIds.length)throw fail('Uno o más grupos ya no están activos.',409);
   const state=['borrador','abierta','cerrada'].includes(body.estado)?body.estado:'borrador';
   const fechaInicio=body.fecha_inicio||null,fechaFin=body.fecha_fin||null;
+  const horaInicio=String(body.hora_inicio||'').trim()||null,horaFin=String(body.hora_fin||'').trim()||null;
   if(fechaInicio&&fechaFin&&fechaFin<fechaInicio)throw fail('La fecha de cierre no puede ser anterior al inicio.');
+  if((horaInicio&&!horaFin)||(!horaInicio&&horaFin))throw fail('Configura tanto la hora de apertura como la de cierre, o deja ambas vacías.');
+  if(horaInicio&&(!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(horaInicio)||!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(horaFin)||horaFin<=horaInicio))throw fail('El horario debe ser válido y la hora de cierre posterior a la apertura.');
+  const zonaHoraria=body.zona_horaria==='America/Mexico_City'?'America/Mexico_City':DELIVERY_TIME_ZONE;
   const existing=await read(db.from('jaguar_entrega_boletas_config').select('*').eq('ciclo',cycle).eq('periodo_id',periodId).maybeSingle());
   if(existing){
     const deliveries=await read(db.from('jaguar_entrega_boletas').select('id').eq('config_id',existing.id).limit(1));
@@ -115,19 +133,20 @@ async function saveConfig(db,user,profile,body,req,cycle){
       const currentGroups=await all(()=>db.from('jaguar_entrega_boletas_grupos').select('grupo_id').eq('config_id',existing.id).order('grupo_id'));
       const oldIds=currentGroups.map(x=>Number(x.grupo_id)).sort((a,b)=>a-b),newIds=[...groupIds].sort((a,b)=>a-b);
       const sameGroups=oldIds.length===newIds.length&&oldIds.every((x,i)=>x===newIds[i]);
-      const sameRules=Number(existing.boleta_previa_periodo_id||0)===Number(previousId||0)&&existing.requiere_boleta_previa===(body.requiere_boleta_previa!==false)&&existing.requiere_credencial_frente===(body.requiere_credencial_frente!==false)&&existing.requiere_credencial_reverso===(body.requiere_credencial_reverso!==false);
+      const sameRules=Number(existing.boleta_previa_periodo_id||0)===Number(previousId||0)&&existing.requiere_boleta_previa===(body.requiere_boleta_previa!==false)&&existing.requiere_credencial_frente===(body.requiere_credencial_frente!==false)&&existing.requiere_credencial_reverso===(body.requiere_credencial_reverso!==false)&&existing.requiere_identificacion_acompanante===(body.requiere_identificacion_acompanante!==false);
       if(!sameGroups||!sameRules)throw fail('La jornada ya tiene entregas. Solo puedes cambiar su estado o fechas; los grupos y requisitos quedan congelados para conservar la auditoría.',409);
-      const updated=await read(db.from('jaguar_entrega_boletas_config').update({fecha_inicio:fechaInicio,fecha_fin:fechaFin,estado:state,actualizado_por:user.id,actualizado_at:new Date().toISOString()}).eq('id',existing.id).select('*').single());
+      const updated=await read(db.from('jaguar_entrega_boletas_config').update({fecha_inicio:fechaInicio,fecha_fin:fechaFin,hora_inicio:horaInicio,hora_fin:horaFin,zona_horaria:zonaHoraria,estado:state,actualizado_por:user.id,actualizado_at:new Date().toISOString()}).eq('id',existing.id).select('*').single());
       await audit(db,{userId:user.id,role:profile.rol,action:'actualizar_estado_entrega_boletas',module:'control_escolar',entity:'jaguar_entrega_boletas_config',entityId:updated.id,description:'Se actualizó estado o fechas de una jornada con entregas registradas.',before:existing,after:updated,req});
       return {config:await configDetails(db,updated)};
     }
   }
   const saved=await read(db.from('jaguar_entrega_boletas_config').upsert({
-    ciclo:cycle,periodo_id:periodId,boleta_previa_periodo_id:previousId,fecha_inicio:fechaInicio,fecha_fin:fechaFin,estado:state,
+    ciclo:cycle,periodo_id:periodId,boleta_previa_periodo_id:previousId,fecha_inicio:fechaInicio,fecha_fin:fechaFin,hora_inicio:horaInicio,hora_fin:horaFin,zona_horaria:zonaHoraria,estado:state,
     requiere_boleta_previa:body.requiere_boleta_previa!==false,
     requiere_credencial_frente:body.requiere_credencial_frente!==false,
     requiere_credencial_reverso:body.requiere_credencial_reverso!==false,
-    identificacion_acompanante_opcional:true,
+    requiere_identificacion_acompanante:body.requiere_identificacion_acompanante!==false,
+    identificacion_acompanante_opcional:body.requiere_identificacion_acompanante===false,
     actualizado_por:user.id,actualizado_at:new Date().toISOString(),
     ...(existing?{}:{creado_por:user.id})
   },{onConflict:'ciclo,periodo_id'}).select('*').single());
@@ -155,8 +174,8 @@ async function confirmDelivery(db,user,profile,body,req,cycle){
   if(!configId||!groupId||!studentId)throw fail('Selecciona el grupo y el alumno.');
   const config=await read(db.from('jaguar_entrega_boletas_config').select('*').eq('id',configId).eq('ciclo',cycle).eq('estado','abierta').maybeSingle());
   if(!config)throw fail('La jornada de entrega no está abierta.',409);
-  const today=new Date().toISOString().slice(0,10);
-  if(config.fecha_inicio&&today<config.fecha_inicio||config.fecha_fin&&today>config.fecha_fin)throw fail('La jornada está fuera de las fechas autorizadas.',409);
+  const windowState=deliveryWindow(config);
+  if(!windowState.allowed)throw fail(windowState.message,409);
   const groupLink=await read(db.from('jaguar_entrega_boletas_grupos').select('grupo_id').eq('config_id',config.id).eq('grupo_id',groupId).maybeSingle());
   if(!groupLink)throw fail('Este grupo no participa en la jornada.',403);
   const advisor=await read(db.from('jaguar_tutoria_asesores').select('docente_id').eq('ciclo',cycle).eq('grupo_id',groupId).maybeSingle());
@@ -178,7 +197,15 @@ async function confirmDelivery(db,user,profile,body,req,cycle){
   if(credentialName&&!nameMatches(student.nombre_completo,credentialName))throw fail('El nombre de la credencial no coincide. Revisa la fotografía y corrige el texto.',409);
   let credentialDoc=null;
   if(config.requiere_credencial_reverso)credentialDoc=await verifyDocument(db,body.credencial_folio,'credencial',student);
-  if(body.acompanante_presente===true&&body.acompanante_verificado!==true)throw fail('Confirma la revisión visual de la identificación del acompañante.',409);
+  const guardianName=String(body.acompanante_nombre||'').trim().slice(0,120);
+  const guardianRelation=String(body.acompanante_parentesco||'').trim().slice(0,40);
+  const guardianDocumentType=String(body.acompanante_documento_tipo||'').trim();
+  const guardianTypes=['INE/IFE','Pasaporte','Licencia de conducir','Cédula profesional','Otra identificación oficial'];
+  if(config.requiere_identificacion_acompanante&&body.acompanante_presente!==true)throw fail('La jornada requiere que se presente el padre, madre o tutor con identificación.',409);
+  if(body.acompanante_presente===true){
+    if(body.acompanante_verificado!==true||body.acompanante_identificacion_validada!==true)throw fail('Fotografía y confirma la revisión de la identificación del padre, madre o tutor.',409);
+    if(guardianName.length<5||!guardianRelation||!guardianTypes.includes(guardianDocumentType))throw fail('Captura el nombre, parentesco y tipo de identificación del acompañante.',409);
+  }
   let boletaDoc=null;
   const boletaName=String(body.boleta_nombre||'').trim();
   if(config.requiere_boleta_previa&&!boletaName)throw fail('Captura o corrige el nombre del alumno que aparece en la boleta anterior.',409);
@@ -222,11 +249,11 @@ async function confirmDelivery(db,user,profile,body,req,cycle){
     boleta_entregada_folio:currentBoletaDoc.folio,boleta_entregada_documento_id:currentBoletaDoc.id,
     credencial_folio:credentialDoc?.folio||null,credencial_matricula:credentialMatricula||null,
     credencial_frente_validada:config.requiere_credencial_frente&&body.credencial_frente_confirmada===true,credencial_reverso_validada:config.requiere_credencial_reverso&&body.credencial_reverso_confirmada===true,
-    acompanante_presente:body.acompanante_presente===true,acompanante_verificado:body.acompanante_presente===true&&body.acompanante_verificado===true,
+    acompanante_presente:body.acompanante_presente===true,acompanante_verificado:body.acompanante_presente===true&&body.acompanante_verificado===true,acompanante_nombre:body.acompanante_presente===true?guardianName:null,acompanante_parentesco:body.acompanante_presente===true?guardianRelation:null,acompanante_documento_tipo:body.acompanante_presente===true?guardianDocumentType:null,acompanante_identificacion_validada:body.acompanante_presente===true&&body.acompanante_identificacion_validada===true,
     observaciones:String(body.observaciones||'').trim().slice(0,500)||null,estado:'entregada',entregada_at:now,creado_por:user.id,actualizado_por:user.id,actualizado_at:now
   };
   const previousPublic=boletaDoc?.estado==='valido'?{...(boletaDoc.datos_publicos||{}),baja:{motivo:'renovación',fecha:now,actor_rol:profile.rol,sustituido_por:currentBoletaDoc.folio}}:null;
-  const rpcResult=await read(db.rpc('jaguar_confirmar_entrega_boleta',{p_entrega:row,p_documento_anterior_id:boletaDoc?.estado==='valido'?boletaDoc.id:null,p_documento_anterior_datos:previousPublic,p_evento_detalles:{boleta_anterior_folio:row.boleta_folio,boleta_entregada_folio:row.boleta_entregada_folio,credencial_folio:row.credencial_folio,frente_validado:row.credencial_frente_validada,reverso_validado:row.credencial_reverso_validada,acompanante_presente:row.acompanante_presente,boleta_anterior_cancelada_por_renovacion:!!boletaDoc}}));
+  const rpcResult=await read(db.rpc('jaguar_confirmar_entrega_boleta',{p_entrega:row,p_documento_anterior_id:boletaDoc?.estado==='valido'?boletaDoc.id:null,p_documento_anterior_datos:previousPublic,p_evento_detalles:{boleta_anterior_folio:row.boleta_folio,boleta_entregada_folio:row.boleta_entregada_folio,credencial_folio:row.credencial_folio,frente_validado:row.credencial_frente_validada,reverso_validado:row.credencial_reverso_validada,acompanante_presente:row.acompanante_presente,acompanante_identificacion_validada:row.acompanante_identificacion_validada,acompanante_parentesco:row.acompanante_parentesco,boleta_anterior_cancelada_por_renovacion:!!boletaDoc}}));
   const saved=Array.isArray(rpcResult)?rpcResult[0]:rpcResult;
   await audit(db,{userId:user.id,role:profile.rol,action:'entrega_boleta_confirmada',module:'tutoria',entity:'jaguar_entrega_boletas',entityId:saved.id,description:`Entrega de boleta confirmada para ${student.matricula}.`,after:{estado:saved.estado,boleta_anterior_folio:row.boleta_folio,boleta_entregada_folio:row.boleta_entregada_folio,credencial_folio:row.credencial_folio},req});
   return saved;
