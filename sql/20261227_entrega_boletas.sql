@@ -38,7 +38,11 @@ create table if not exists public.jaguar_entrega_boletas (
   grupo_id bigint not null references public.grupos(id) on delete restrict,
   asesor_docente_id bigint not null references public.docentes(id) on delete restrict,
   boleta_folio text,
+  boleta_matricula text,
+  boleta_periodo_id bigint references public.periodos_escolares(id) on delete restrict,
+  boleta_periodo_confirmado boolean not null default false,
   boleta_documento_id bigint references public.documentos_verificables(id) on delete set null,
+  credencial_folio text,
   credencial_matricula text,
   credencial_nombre text,
   credencial_frente_validada boolean not null default false,
@@ -93,3 +97,9 @@ grant all on public.jaguar_entrega_boletas_grupos to service_role;
 grant all on public.jaguar_entrega_boletas to service_role;
 grant all on public.jaguar_entrega_boletas_eventos to service_role;
 grant usage, select on all sequences in schema public to service_role;
+
+-- Compatibilidad si la migración se aplica sobre una instalación parcial anterior.
+alter table public.jaguar_entrega_boletas add column if not exists boleta_matricula text;
+alter table public.jaguar_entrega_boletas add column if not exists boleta_periodo_id bigint references public.periodos_escolares(id) on delete restrict;
+alter table public.jaguar_entrega_boletas add column if not exists boleta_periodo_confirmado boolean not null default false;
+alter table public.jaguar_entrega_boletas add column if not exists credencial_folio text;
