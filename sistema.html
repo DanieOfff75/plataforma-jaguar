@@ -74,7 +74,7 @@ body{overflow-x:hidden;background-attachment:fixed}
 <link rel="stylesheet" href="/assets/didactic-studio.css">
 <link rel="stylesheet" href="/assets/jaguar-teacher-transitions.css">
 <link rel="stylesheet" href="/assets/jaguar-session-ui.css">
-<link rel="stylesheet" href="/assets/jaguar360.css"></head>
+<link rel="stylesheet" href="/assets/jaguar360.css"><style>.jaguar-scan-match{outline:2px solid #D4AF37!important;background:rgba(212,175,55,.12)!important;}</style></head>
 <body>
 <div id="login" class="min-h-screen flex items-center justify-center p-5"><div class="glass rounded-3xl p-7 max-w-xl w-full">
 <div class="flex justify-between gap-5 mb-8"><div><span class="chip">● PLATAFORMA JAGUAR</span><h1 class="text-4xl mt-3">Acceso al sistema</h1><p class="text-[#A9BAC8] mt-2">Inicia sesión con tu cuenta institucional.</p></div><div class="text-right"><div class="brand text-2xl j-login-brand"><img src="/assets/ithla-logo.png" alt="Escudo institucional ITHLA"><span>PLATAFORMA<br>JAGUAR</span></div><div class="text-xs text-[#8FA3B5]">Instituto Tecnológico e Histórico Latinoamericano · ITHLA</div></div></div>
@@ -841,7 +841,7 @@ function showJaguarGradePromotionReview(){
  <div class="card"><b>Origen: ${esc(label)}</b><div class="text-sm mt-2">${p.fuente==='excel'?`Archivo: ${esc(p.source?.nombre||'—')} · Hoja: ${esc(p.source?.hoja||'—')} · Filas: ${esc(p.source?.filas||'—')}`:'Valores conservados en el respaldo diario de Jaguar.'}</div><p class="text-sm mt-2">${proposals.length} celdas identificadas · <b>${news} nuevas, ${differences} diferentes, ${same} iguales</b>.</p></div>
  <p class="text-sm">Este modo solamente admite notas originales de 0 a 10 (sin ponderar). Para aportes ya calculados, importa VALOR TOTAL. Las diferencias respecto a notas guardadas quedan desmarcadas para evitar sobrescrituras accidentales.</p>
  <div class="card"><label>Escanear credencial para localizar la fila en Excel<input id="jaguar_grade_review_barcode" class="input mt-1" autocomplete="off" placeholder="Matrícula · presiona Enter" onkeydown="if(event.key==='Enter'){event.preventDefault();jaguarScanFindStudent('jaguar_grade_review_barcode','[data-jaguar-review-row]')}"></label></div>
- <div class="scroll" style="max-height:350px"><table class="table"><thead><tr><th>Adoptar</th><th>Alumno</th><th>Aspecto</th><th>Actual</th><th>Propuesto (0–10)</th></tr></thead><tbody>${proposals.map((x,i)=>`<tr data-jaguar-review-row="1" data-matricula="${esc(studentById.get(Number(x.alumno_id))?.matricula||'')}"><td><input type="checkbox" class="jaguar-draft-choice" data-index="${i}" ${x.situacion==='nuevo'?'checked':''} ${x.situacion==='igual'?'disabled':''}></td><td>${esc(x.alumno)}</td><td>${esc(x.actividad)}</td><td>${x.anterior==null?'—':esc(x.anterior)}</td><td><b>${Number(x.valor).toFixed(2)}</b>${x.unidad==='puntos_ponderados'?`<div class="text-xs">Aporte original: ${esc(x.aporte_original)}</div>`:''}${x.situacion==='diferente'?' · cambia nota':''}</td></tr>`).join('')}</tbody></table></div>
+ <div class="scroll" style="max-height:350px"><table class="table"><thead><tr><th>Adoptar</th><th>Alumno</th><th>Aspecto</th><th>Actual</th><th>Propuesto (0–10)</th></tr></thead><tbody>${proposals.map((x,i)=>`<tr data-jaguar-review-row="1" data-matricula="${esc(studentById.get(Number(x.alumno_id))?.matricula||x.matricula||'')}"><td><input type="checkbox" class="jaguar-draft-choice" data-index="${i}" ${x.situacion==='nuevo'?'checked':''} ${x.situacion==='igual'?'disabled':''}></td><td>${esc(x.alumno)}</td><td>${esc(x.actividad)}</td><td>${x.anterior==null?'—':esc(x.anterior)}</td><td><b>${Number(x.valor).toFixed(2)}</b>${x.unidad==='puntos_ponderados'?`<div class="text-xs">Aporte original: ${esc(x.aporte_original)}</div>`:''}${x.situacion==='diferente'?' · cambia nota':''}</td></tr>`).join('')}</tbody></table></div>
  <div class="flex flex-wrap justify-end gap-2"><button class="btn" onclick="window._pendingDailyPromotion=null;closeModal()">Cancelar</button><button class="btn primary" onclick="confirmDailyDraftToEvaluation()">Guardar selección en rúbrica</button></div>
  <p class="text-xs text-[#A9BAC8]">Guardar NO cierra el periodo ni publica resultados. Dirección controla la apertura. Se comprobarán nuevamente las notas antes de aplicar cambios.</p></div>`);
 }
@@ -936,7 +936,7 @@ function jaguarPreviewExternalGradeMapping(){
     if(!Number.isFinite(Number(raw)))throw Error(`${col}${row}: la calificación de ${mat} no es numérica.`);
     const value=dailyContributionToNote(raw,c,unit),key=`${student.id}|${c.id}`,old=existing.get(key);
     const situacion=old==null||old===''?'nuevo':Math.abs(Number(old)-value)<.001?'igual':'diferente';
-    proposals.push({alumno_id:student.id,componente_id:c.id,valor:value,anterior:old,situacion,alumno:jaguarNombreInstitucional(student),actividad:c.nombre,unidad:unit,aporte_original:Number(raw)});
+    proposals.push({alumno_id:student.id,matricula:student.matricula,componente_id:c.id,valor:value,anterior:old,situacion,alumno:jaguarNombreInstitucional(student),actividad:c.nombre,unidad:unit,aporte_original:Number(raw)});
    }
   }
   if(unmatched.length)throw Error(`${unmatched.length} matrícula(s) no pertenecen al grupo: ${unmatched.slice(0,4).join(', ')}. Ajusta filas o corrige el archivo.`);
