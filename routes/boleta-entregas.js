@@ -153,6 +153,7 @@ async function confirmDelivery(db,user,profile,body,req,cycle){
   if(credentialName&&!nameMatches(student.nombre_completo,credentialName))throw fail('El nombre de la credencial no coincide. Revisa la fotografía y corrige el texto.',409);
   let credentialDoc=null;
   if(config.requiere_credencial_reverso)credentialDoc=await verifyDocument(db,body.credencial_folio,'credencial',student);
+  if(body.acompanante_presente===true&&body.acompanante_verificado!==true)throw fail('Confirma la revisión visual de la identificación del acompañante.',409);
   let boletaDoc=null;
   if(config.requiere_boleta_previa){
     boletaDoc=await verifyDocument(db,body.boleta_folio,'boleta',student);
