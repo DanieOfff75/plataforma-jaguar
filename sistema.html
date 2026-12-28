@@ -5467,7 +5467,8 @@ titles.modo_materia_360='Modo de evaluación por materia';
 <script>
 for(const r of ['docente','direccion_escolar','coordinacion_academica','servicios_docentes']){if(roleNav[r]&&!roleNav[r].some(x=>x[0]==='tutoria'))roleNav[r].splice(1,0,['tutoria',r==='docente'?'Tutoría y grupos asesorados':'Asignación de asesores']);}
 titles.tutoria='Tutoría escolar';
-for(const r of ['docente','control_escolar','direccion_escolar']){if(roleNav[r]&&!roleNav[r].some(x=>x[0]==='entrega_boletas'))roleNav[r].splice(1,0,['entrega_boletas','📦 Entrega de boletas']);}
+for(const r of ['docente','direccion_escolar']){if(roleNav[r]&&!roleNav[r].some(x=>x[0]==='entrega_boletas'))roleNav[r].splice(1,0,['entrega_boletas','📦 Entrega de boletas']);}
+if(!controlNav.some(x=>x[0]==='entrega_boletas'))controlNav.splice(1,0,['entrega_boletas','📦 Entrega de boletas']);
 titles.entrega_boletas='Entrega de boletas';
 </script>
 <script src="/assets/jaguar-boleta-entregas.js"></script>
