@@ -180,10 +180,15 @@ async function confirmDelivery(db,user,profile,body,req,cycle){
   if(config.requiere_credencial_reverso)credentialDoc=await verifyDocument(db,body.credencial_folio,'credencial',student);
   if(body.acompanante_presente===true&&body.acompanante_verificado!==true)throw fail('Confirma la revisión visual de la identificación del acompañante.',409);
   let boletaDoc=null;
+  const boletaName=String(body.boleta_nombre||'').trim();
+  if(config.requiere_boleta_previa&&!boletaName)throw fail('Captura o corrige el nombre del alumno que aparece en la boleta anterior.',409);
   const allowRenewed=existing?.estado==='reabierta'&&!!existing.boleta_documento_id&&String(body.boleta_folio||'').trim()===String(existing.boleta_folio||'');
   if(config.requiere_boleta_previa){
     boletaDoc=await verifyDocument(db,body.boleta_folio,'boleta',student,{allowRenewed});
     if(allowRenewed&&(Number(boletaDoc.id)!==Number(existing.boleta_documento_id)||boletaDoc.datos_publicos?.baja?.sustituido_por!==existing.boleta_entregada_folio))throw fail('La boleta anterior cancelada no corresponde a la renovación registrada. Solicita revisión de Control Escolar.',409);
+    if(!same(boletaName,student.nombre_completo))throw fail('El nombre leído de la boleta no coincide con el alumno seleccionado.',409);
+    const registeredName=String(boletaDoc.datos_publicos?.alumno?.nombre||'').trim();
+    if(registeredName&&!same(boletaName,registeredName))throw fail('El nombre de la boleta no coincide con el registro documental original.',409);
     const boletaMatricula=String(body.boleta_matricula||'').trim();
     if(boletaMatricula&&!same(boletaMatricula,student.matricula))throw fail('La matrícula extraída de la boleta no coincide con el alumno.',409);
     if(config.boleta_previa_periodo_id){
