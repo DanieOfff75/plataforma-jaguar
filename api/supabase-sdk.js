@@ -11,7 +11,8 @@ export default function handler(req, res) {
   }
   try {
     const entry = require.resolve('@supabase/supabase-js');
-    const sdkPath = path.resolve(path.dirname(entry), '../umd/supabase.js');
+    const packageRoot = path.resolve(path.dirname(entry), '..');
+    const sdkPath = path.join(packageRoot, 'dist', 'umd', 'supabase.js');
     const sdk = fs.readFileSync(sdkPath, 'utf8');
     res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
