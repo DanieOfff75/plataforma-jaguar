@@ -29,7 +29,7 @@ function periodOptions(periods,selected,emptyLabel='Selecciona un periodo'){
 function renderManager(root,data,home){
   const existing=data.configs?.[0]||null;
   const activePeriod=(data.periods||[]).find(p=>p.es_periodo_actual);
-  const previousPeriod=(data.periods||[]).filter(p=>p.ciclo_escolar===data.cycle&&activePeriod&&Number(p.id)<Number(activePeriod.id)).sort((a,b)=>Number(b.id)-Number(a.id))[0];
+  const previousPeriod=(data.periods||[]).filter(p=>activePeriod&&Number(p.id)<Number(activePeriod.id)).sort((a,b)=>Number(b.id)-Number(a.id))[0];
   const selectedPeriod=existing?.periodo_id||activePeriod?.id||'';
   const selectedPrevious=existing?.boleta_previa_periodo_id||previousPeriod?.id||'';
   const selectedGroups=new Set((existing?.grupos||[]).map(g=>Number(g.id)));
@@ -158,6 +158,7 @@ async function submitDelivery(student,groupId){
   if(activeData.config.requiere_credencial_frente&&!photoState.credfront){notify('Fotografía el frente de la credencial.');button.disabled=false;return;}
   if(activeData.config.requiere_credencial_reverso&&!photoState.credback){notify('Fotografía el reverso de la credencial.');button.disabled=false;return;}
   if((activeData.config.requiere_boleta_previa&&!$('jbBoletaConfirmed')?.checked)||(activeData.config.requiere_credencial_frente&&!$('jbCredFrontConfirmed')?.checked)||(activeData.config.requiere_credencial_reverso&&!$('jbCredBackConfirmed')?.checked)){notify('Confirma la revisión visual de los documentos requeridos.');button.disabled=false;return;}
+  if($('jbGuardianPresent')?.checked&&(!photoState.guardian||!$('jbGuardianChecked')?.checked)){notify('Si acude un acompañante, fotografía su identificación y confirma que la revisaste.');button.disabled=false;return;}
   const body={
     action:'deliveryConfirm',config_id:activeData.config.id,grupo_id:groupId,alumno_id:student.id,
     boleta_folio:$('jbBoletaFolio')?.value,boleta_matricula:$('jbBoletaMatricula')?.value,boleta_confirmada:$('jbBoletaConfirmed')?.checked===true,credencial_frente_confirmada:$('jbCredFrontConfirmed')?.checked===true,credencial_reverso_confirmada:$('jbCredBackConfirmed')?.checked===true,
