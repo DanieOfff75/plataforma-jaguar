@@ -107,13 +107,62 @@ body{overflow-x:hidden;background-attachment:fixed}
 <script src="/assets/jaguar-session-guard.js"></script>
 <script src="/assets/jaguar-admissions-director.js"></script>
 <script>
-const S={user:null,profile:null,role:null,page:'inicio',cache:{},institution:null,signatureRequired:false,studentSuspended:false,studentReview:false,activeCycle:'',activePeriod:null,periodNumber:null,totalPeriods:0};let supabaseClient=null;
+const S={user:null,profile:null,role:null,page:'inicio',cache:{},institution:null,signatureRequired:false,studentSuspended:false,studentReview:false,activeCycle:'',activePeriod:null,periodNumber:null,totalPeriods:0};let supabaseClient=null,supabaseReady=false;
 const labels={tecnico:'Administrador técnico',direccion_escolar:'Dirección Escolar',control_escolar:'Control Escolar',control:'Control Escolar',docente:'Docente',alumno:'Alumno',servicios_docentes:'Servicios Docentes',servicios_estudiantiles:'Servicios Estudiantiles',prefectura:'Prefectura',coordinacion_academica:'Coordinación Académica',archivo_escolar:'Archivo Escolar',recursos_monetarios:'Recursos Monetarios'};
 const controlNav=[['inicio','⌂ Inicio'],['resumen','▦ Resumen'],['docentes','👨‍🏫 Docentes'],['alumnos','👥 Grupos y alumnos'],['grupos','👥 Grupos'],['listas','📥 Listas por grupo'],['materias','📚 Materias'],['horarios','🗓️ Horarios'],['calificaciones','📊 Consulta de notas'],['asistencia','✓ Asistencia'],['talleres','🎨 Talleres'],['avisos','📢 Gestionar avisos'],['portal_publico','🌐 Contenido público'],['usuarios','🔐 Usuarios'],['revision_acceso','🛡️ Revisiones de acceso'],['config','⚙ Configuración']];
 const serviceNav=[['inicio','⌂ Inicio'],['solicitudes_taller','🔔 Solicitudes'],['alumnos','🎓 Alumnos'],['credenciales','🪪 Credenciales'],['calificaciones','📊 Consulta de notas'],['asistencia','✓ Asistencia'],['horarios','🗓️ Horarios'],['listas','📥 Listas'],['avisos','📢 Avisos'],['perfil','👤 Perfil']];
 const roleNav={tecnico:[['inicio','⌂ Inicio'],['sms_gateway','▣ Pasarela SMS'],['perfil','👤 Perfil']],docente:[['inicio','⌂ Inicio'],['grupos','👥 Mis grupos'],['calificaciones','📊 Consulta de notas'],['asistencia','✓ Asistencia'],['horario','🗓️ Mi horario'],['clarificaciones','💬 Aclaraciones'],['planeaciones','📝 Planeaciones'],['archivo_solicitudes','📁 Archivo Escolar'],['avisos','📢 Avisos'],['perfil','👤 Perfil']],alumno:[['inicio','⌂ Inicio'],['horario','🗓️ Mi horario'],['calificaciones','📊 Mis calificaciones'],['asistencia','✓ Mi asistencia'],['solicitudes_taller','📨 Solicitudes'],['archivo_solicitudes','📁 Archivo Escolar'],['avisos','📢 Avisos'],['perfil','👤 Perfil']],servicios_docentes:[['inicio','⌂ Inicio'],['docentes','👨‍🏫 Docentes'],['carga_docente','🕐 Carga docente'],['grupos','👥 Grupos'],['listas','📥 Listas'],['planeaciones','📝 Planeaciones'],['avisos','📢 Avisos'],['perfil','👤 Perfil']],servicios_estudiantiles:[['inicio','⌂ Inicio'],['solicitudes_taller','📨 Solicitudes'],['alumnos','🎓 Alumnos'],['talleres','🎨 Talleres'],['horarios','🗓️ Horarios'],['avisos','📢 Avisos'],['perfil','👤 Perfil']],prefectura:[['inicio','⌂ Inicio'],['cambios_especiales','🚨 Cambios especiales'],['incidencias','⚠️ Incidencias'],['avisos','📢 Avisos'],['perfil','👤 Perfil']],coordinacion_academica:[['inicio','⌂ Inicio'],['materias','📚 Materias'],['docentes','👨‍🏫 Docentes'],['grupos','👥 Grupos'],['cargas','🧩 Asignaciones'],['horarios','🗓️ Horarios'],['listas','📥 Listas'],['avisos','📢 Avisos'],['config','⚙ Criterios académicos'],['perfil','👤 Perfil']],direccion_escolar:[['inicio','⌂ Inicio'],['resumen','▦ Resumen general'],['cambios_especiales','🚨 Cambios especiales'],['usuarios','🔐 Usuarios'],['docentes','👨‍🏫 Docentes'],['alumnos','👥 Grupos y alumnos'],['grupos','👥 Grupos'],['materias','📚 Materias'],['horarios','🗓️ Horarios'],['incidencias','⚠️ Prefectura'],['solicitudes_taller','📋 Solicitudes'],['avisos','📢 Avisos'],['config','⚙ Configuración']]};
 const titles={sms_gateway:'Pasarela SMS',encargados:'Encargados departamentales',clarificaciones:'Aclaraciones de calificación',archivo:'Archivo Escolar',archivo_solicitudes:'Archivo Escolar',documentos_oficiales:'Documentos oficiales',retencion:'Catálogo de retención documental',planeaciones:'Planeaciones docentes',centro_didactico:'Centro de Creación Didáctica',inicio:'Panel principal',resumen:'Resumen institucional',docentes:'Docentes',alumnos:'Grupos y alumnos',credenciales:'Credenciales escolares',grupos:'Grupos',materias:'Materias',horarios:'Horarios',calificaciones:'Calificaciones',asistencia:'Asistencia',talleres:'Talleres extracurriculares',solicitudes_taller:'Servicios Estudiantiles',avisos:'Avisos',usuarios:'Usuarios',config:'Configuración',listas:'Listas por grupo',perfil:'Mi perfil',horario:'Horario',alumno:'Alumno vinculado',config_docente:'Configuración docente',carga_docente:'Carga docente',cargas:'Asignaciones académicas',incidencias:'Prefectura · Incidencias'};
-async function initAuth(){try{const r=await fetch('/api/auth?mode=config');const cfg=await r.json();if(!r.ok||!cfg.ok)throw Error(cfg.error||'No se pudo cargar configuración.');const mod=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');supabaseClient=mod.createClient(cfg.url,cfg.anonKey);window.ithlaSessionGuard.setup({logout:async()=>{await supabaseClient.auth.signOut();showLogin();},tokenProvider:async()=>(await supabaseClient.auth.getSession()).data.session?.access_token});const {data:{session}}=await supabaseClient.auth.getSession();if(session){if(!window.ithlaSessionGuard.getId()){await supabaseClient.auth.signOut();showLogin();}else{await loadRealUser(session);}}supabaseClient.auth.onAuthStateChange((e,s)=>{if(e==='SIGNED_OUT')showLogin();if(e==='PASSWORD_RECOVERY'&&s)passwordModal('recovery');});}catch(e){setLoginStatus('No se pudo inicializar Supabase: '+e.message)}}
+async function loadSupabaseModule(){
+  const sources=[
+    'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.0/+esm',
+    'https://esm.sh/@supabase/supabase-js@2.50.0?bundle',
+    'https://unpkg.com/@supabase/supabase-js@2.50.0/+esm'
+  ];
+  const failures=[];
+  for(const source of sources){
+    try{
+      const mod=await import(source);
+      if(typeof mod.createClient!=='function')throw new Error('El módulo no exportó createClient');
+      return mod;
+    }catch(error){failures.push(source+' — '+(error?.message||'falló la descarga'));}
+  }
+  throw new Error('No fue posible descargar el SDK de autenticación desde los proveedores disponibles. Comprueba conexión, DNS o bloqueadores del navegador. '+failures.join(' | '));
+}
+async function initAuth(){
+  const loginButton=document.getElementById('loginBtn');
+  if(loginButton){loginButton.disabled=true;loginButton.dataset.authPending='true';}
+  try{
+    const r=await fetch('/api/auth?mode=config',{cache:'no-store'});
+    const cfg=await r.json();
+    if(!r.ok||!cfg.ok)throw Error(cfg.error||'No se pudo cargar configuración.');
+    const mod=await loadSupabaseModule();
+    const client=mod.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+    if(!client?.auth)throw Error('El SDK no creó un cliente de autenticación válido.');
+    supabaseClient=client;
+    window.ithlaSessionGuard.setup({
+      logout:async()=>{await supabaseClient.auth.signOut();showLogin();},
+      tokenProvider:async()=>(await supabaseClient.auth.getSession()).data.session?.access_token
+    });
+    const {data:{session}}=await supabaseClient.auth.getSession();
+    supabaseReady=true;
+    if(session){
+      if(!window.ithlaSessionGuard.getId()){await supabaseClient.auth.signOut();showLogin();}
+      else{await loadRealUser(session);}
+    }
+    supabaseClient.auth.onAuthStateChange((event,sessionNow)=>{
+      if(event==='SIGNED_OUT')showLogin();
+      if(event==='PASSWORD_RECOVERY'&&sessionNow)passwordModal('recovery');
+    });
+    setLoginStatus('');
+  }catch(e){
+    supabaseClient=null;
+    supabaseReady=false;
+    setLoginStatus('No se pudo inicializar Supabase: '+(e?.message||'Error de conexión')+' Puedes recargar la página o probar otra conexión.');
+  }finally{
+    if(loginButton){loginButton.disabled=!supabaseReady;delete loginButton.dataset.authPending;}
+  }
+}
 function setLoginStatus(x){document.getElementById('loginStatus').textContent=x}
 function showLogin(){
   ++jaguarNavigationRevision;S.workspaceId=0;
@@ -225,7 +274,7 @@ async function saveAccess(mode){
  }
 }
 
-async function loginWithPassword(ev){ev.preventDefault();const btn=document.getElementById('loginBtn');btn.disabled=true;btn.textContent='Entrando…';try{const r=await fetch('/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'login',identificador:document.getElementById('loginEmail').value.trim(),password:document.getElementById('loginPassword').value})});const raw=await r.text();let d={};try{d=raw?JSON.parse(raw):{};}catch{d={error:raw||'Respuesta inválida del servidor.'};}if(!r.ok||!d.ok)throw Error(d.error||'No fue posible iniciar sesión.');if(!d.session?.access_token||!d.session?.refresh_token)throw Error('El servidor no devolvió una sesión válida.');const {error}=await supabaseClient.auth.setSession({access_token:d.session.access_token,refresh_token:d.session.refresh_token});if(error)throw error;window.ithlaSessionGuard.activate(d.protected_session);await loadRealUser(d.session)}catch(e){setLoginStatus(e.message||'No fue posible iniciar sesión.')}finally{btn.disabled=false;btn.textContent='Entrar'}}
+async function loginWithPassword(ev){ev.preventDefault();const btn=document.getElementById('loginBtn');if(!supabaseReady||!supabaseClient?.auth){setLoginStatus('El servicio de autenticación todavía no está disponible. Espera a que termine de cargar o recarga la página.');return;}btn.disabled=true;btn.textContent='Entrando…';try{const r=await fetch('/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'login',identificador:document.getElementById('loginEmail').value.trim(),password:document.getElementById('loginPassword').value})});const raw=await r.text();let d={};try{d=raw?JSON.parse(raw):{};}catch{d={error:raw||'Respuesta inválida del servidor.'};}if(!r.ok||!d.ok)throw Error(d.error||'No fue posible iniciar sesión.');if(!d.session?.access_token||!d.session?.refresh_token)throw Error('El servidor no devolvió una sesión válida.');const {error}=await supabaseClient.auth.setSession({access_token:d.session.access_token,refresh_token:d.session.refresh_token});if(error)throw error;window.ithlaSessionGuard.activate(d.protected_session);await loadRealUser(d.session)}catch(e){setLoginStatus(e.message||'No fue posible iniciar sesión.')}finally{btn.disabled=false;btn.textContent='Entrar'}}
 async function loadRealUser(session){
   try{
     if(typeof ithlaLoadInstitution==='function')await ithlaLoadInstitution();
@@ -243,7 +292,7 @@ async function loadRealUser(session){
     await loadPage('inicio');
   }catch(e){setLoginStatus(e.message);if(supabaseClient)await supabaseClient.auth.signOut();}
 }
-async function api(resource,options={}){const {data:{session}}=await supabaseClient.auth.getSession();if(!session)throw Error('Sesión inválida.');let url='/api/data?resource='+encodeURIComponent(resource);for(const [k,v] of Object.entries(options||{})){if(['method','body'].includes(k)||v===undefined||v===null||v==='')continue;url+='&'+encodeURIComponent(k)+'='+encodeURIComponent(v)}const r=await fetch(url,{method:options.method||'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:options.body?JSON.stringify(options.body):undefined});const d=await jaguarReadJson(r);if(!r.ok||!d.ok)throw Error(d.error||'Error de servidor.');return d.data!==undefined?d.data:d}
+async function api(resource,options={}){if(!supabaseReady||!supabaseClient?.auth)throw Error('El servicio de autenticación no está disponible. Recarga la página e inténtalo de nuevo.');const {data:{session}}=await supabaseClient.auth.getSession();if(!session)throw Error('Sesión inválida.');let url='/api/data?resource='+encodeURIComponent(resource);for(const [k,v] of Object.entries(options||{})){if(['method','body'].includes(k)||v===undefined||v===null||v==='')continue;url+='&'+encodeURIComponent(k)+'='+encodeURIComponent(v)}const r=await fetch(url,{method:options.method||'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:options.body?JSON.stringify(options.body):undefined});const d=await jaguarReadJson(r);if(!r.ok||!d.ok)throw Error(d.error||'Error de servidor.');return d.data!==undefined?d.data:d}
 async function adminUser(body){const {data:{session}}=await supabaseClient.auth.getSession();const r=await fetch('/api/admin-users',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify(body)});const d=await jaguarReadJson(r);if(!r.ok||!d.ok)throw Error(d.error||'No se pudo crear el usuario.');return d}
 async function provisionStudent(id){const {data:{session}}=await supabaseClient.auth.getSession();const r=await fetch('/api/admin-users',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify({action:'provision_student',alumno_id:id})});const d=await jaguarReadJson(r);if(!r.ok||!d.ok)throw Error(d.error||'No se pudo crear el acceso.');return d.account}
 
