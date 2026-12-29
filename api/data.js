@@ -2066,7 +2066,8 @@ export async function ensureFinancePaymentReceipt(admin,user,paymentId,req){
   const student=payment.alumnos||null;
   const concept=payment.recursos_conceptos||{nombre:'Pago escolar'};
   const documentType=student?'CON-PAG':'CON-ING';
-  const signer=await requireOfficialResponsible(admin,'RM');
+  // Un ticket de pago es comprobante de caja: no debe bloquearse por falta de una firma de oficio.
+  const signer=null;
   let verification=null,storagePath=null,official=null,archive=null;
   try{
     verification=await registerVerifiableDocument(admin,{
