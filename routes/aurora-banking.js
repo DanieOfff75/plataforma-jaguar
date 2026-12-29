@@ -3,6 +3,7 @@
  * Solo acredita pagos tras prueba bancaria privada; nunca recibe números de tarjeta ni comparte datos personales.
  */
 import {requireRoles} from '../lib/_admin.js';
+import {ensureFinancePaymentReceipt} from '../api/data.js';
 
 const BANK='https://banco-aurora.vercel.app';
 const BAD=(status,message)=>Object.assign(new Error(message),{status});
@@ -100,8 +101,13 @@ export default async function auroraBanking(req,res){
       if(previousError)throw BAD(503,'No se pudo consultar la conciliación previa.');
       if(prior){
         if(Number(prior.cargo_id)!==cargoId)throw BAD(409,'La referencia pertenece a otro cargo.');
-        if(prior.recurso_pago_id)return res.status(200).json({ok:true,verified:true,already:true,
-          reference:prior.referencia,amount:String(prior.importe),paymentId:prior.recurso_pago_id,status:'authorized'});
+        if(prior.recurso_pago_id){
+          let receiptReady=false;
+          try{await ensureFinancePaymentReceipt(adminClient,user,prior.recurso_pago_id,req);receiptReady=true;}
+          catch(e){console.error('Jaguar Aurora receipt repair:',e.code||e.name||'error');}
+          return res.status(200).json({ok:true,verified:true,already:true,receiptReady,ticketPending:!receiptReady,
+            reference:prior.referencia,amount:String(prior.importe),paymentId:prior.recurso_pago_id,status:'authorized'});
+        }
         throw BAD(409,'La referencia tiene una conciliación anterior pendiente de revisión.');
       }
     }
@@ -118,8 +124,12 @@ export default async function auroraBanking(req,res){
       p_intent:payment.operationId,p_cargo:cargoId,p_ref:payment.reference,p_amount:payment.amount,
       p_actor:user.id,p_method:payment.type==='deposit'?'deposito':payment.type==='card_payment'?'tarjeta':'transferencia'});
     if(dbErr)throw BAD(409,'Banco Aurora confirmó el abono, pero Jaguar no pudo acreditarlo: '+dbErr.message);
-    return res.status(200).json({ok:true,verified:true,reference:payment.reference,amount:payment.amount,
-      paymentId:credited?.pago_id,note:'Abono acreditado en la cuenta bancaria ITHLA y aplicado al cargo escolar.'});
+    let receiptReady=false;
+    try{await ensureFinancePaymentReceipt(adminClient,user,credited?.pago_id,req);receiptReady=true;}
+    catch(e){console.error('Jaguar Aurora receipt generation:',e.code||e.name||'error');}
+    return res.status(200).json({ok:true,verified:true,receiptReady,ticketPending:!receiptReady,
+      reference:payment.reference,amount:payment.amount,paymentId:credited?.pago_id,
+      note:receiptReady?'Abono acreditado y comprobante archivado.':'Abono acreditado; el comprobante está pendiente de generación y se podrá recuperar desde el historial.'});
   }
   if(action==='create'){
    const p=await bankRequest('/api/merchant/intents','POST',{
@@ -139,8 +149,12 @@ export default async function auroraBanking(req,res){
    const {data:credited,error:dbErr}=await adminClient.rpc('jaguar_aurora_acreditar_pago_verificado',{
      p_intent:p.id,p_cargo:cargoId,p_ref:p.reference,p_amount:p.amount,p_actor:user.id,p_method:'tarjeta'});
    if(dbErr)throw BAD(409,'Aurora recibió el pago, pero Jaguar requiere conciliarlo: '+dbErr.message);
-   return res.status(200).json({ok:true,verified:true,reference:p.reference,amount:p.amount,
-     paymentId:credited?.pago_id,note:'Cargo escolar liquidado con pago virtual confirmado desde Banco Aurora.'});
+   let receiptReady=false;
+   try{await ensureFinancePaymentReceipt(adminClient,user,credited?.pago_id,req);receiptReady=true;}
+   catch(e){console.error('Jaguar Aurora receipt generation:',e.code||e.name||'error');}
+   return res.status(200).json({ok:true,verified:true,receiptReady,ticketPending:!receiptReady,
+     reference:p.reference,amount:p.amount,paymentId:credited?.pago_id,
+     note:receiptReady?'Cargo liquidado y comprobante archivado.':'Cargo liquidado; el comprobante está pendiente de generación y se podrá recuperar desde el historial.'});
   }
   throw BAD(400,'Operación desconocida.');
  }catch(error){
