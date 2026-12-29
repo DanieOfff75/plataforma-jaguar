@@ -2053,8 +2053,98 @@ async function financeRegisterPayment(admin,user,profile,body,req){
 
 async function institutionPayload(admin){const i=await getInstitution(admin);return {siglas:i?.siglas||'ITHLA',nombre:i?.nombre_institucion||''};}
 
+export async function ensureFinancePaymentReceipt(admin,user,paymentId,req){
+  const id=Number(paymentId||0);
+  if(!id)throw Object.assign(new Error('Pago no válido.'),{status:400});
+  const {data:payment,error}=await admin.from('recursos_pagos')
+    .select('*,alumnos(id,nombre_completo,matricula,grupos(clave,grado,letra)),recursos_conceptos(id,codigo,nombre)')
+    .eq('id',id).maybeSingle();
+  if(error)throw error;
+  if(!payment)throw Object.assign(new Error('Pago no encontrado.'),{status:404});
+  if(payment.archivo_path)return payment;
+
+  const student=payment.alumnos||null;
+  const concept=payment.recursos_conceptos||{nombre:'Pago escolar'};
+  const documentType=student?'CON-PAG':'CON-ING';
+  const signer=await requireOfficialResponsible(admin,'RM');
+  let verification=null,storagePath=null,official=null,archive=null;
+  try{
+    verification=await registerVerifiableDocument(admin,{
+      folio:payment.folio,tipo:documentType,titulo:'Comprobante de pago',
+      alumno_id:student?.id||null,created_by:user.id,req,
+      payload:{
+        institucion:await institutionPayload(admin),
+        alumno:student?{nombre:student.nombre_completo,matricula:student.matricula,grupo:student.grupos?.clave}:null,
+        concepto:concept.nombre,importe:payment.importe,fecha_pago:payment.fecha_pago,estado:'valido'
+      }
+    });
+    const institution=await getInstitution(admin);
+    const qr=await qrPng(verification.verificationUrl,{size:190});
+    const pdf=await buildPaymentReceiptPdf({
+      admin,institution,payment,student,concept,signer,
+      verificationUrl:verification.verificationUrl,qrBytes:qr,documentType
+    });
+    storagePath=`finanzas/pagos/${String(payment.fecha_pago||new Date().toISOString()).slice(0,4)}/${payment.folio}.pdf`;
+    const {error:up}=await admin.storage.from('archivo-escolar').upload(storagePath,pdf,{
+      contentType:'application/pdf',upsert:false,cacheControl:'3600'
+    });
+    if(up)throw up;
+    const {data:off,error:oe}=await admin.from('documentos_oficiales_emitidos').insert({
+      folio:payment.folio,tipo_codigo:documentType,alumno_id:student?.id||null,docente_id:null,
+      expediente_tipo:student?'alumno':'institucional',expediente_id:student?.id||Number(institution.id||0),
+      destinatario:student?.nombre_completo||payment.pagador_nombre||null,asunto:'Comprobante de pago',
+      cuerpo:`Pago registrado por ${fmtMoney(payment.importe)} correspondiente a ${concept.nombre}.`,
+      datos:{importe:payment.importe,metodo_pago:payment.metodo_pago,referencia_pago:payment.referencia_pago,fecha_pago:payment.fecha_pago},
+      archivo_path:storagePath,archivo_nombre:`${payment.folio}.pdf`,
+      archivo_sha256:crypto.createHash('sha256').update(pdf).digest('hex'),
+      documento_verificable_id:verification.id,estado:'emitido',emitido_por:user.id,departamento_emisor:'RM'
+    }).select('*').single();
+    if(oe)throw oe;
+    official=off;
+    const {data:arc,error:arce}=await admin.from('expedientes_documentales').insert({
+      tipo_expediente:student?'alumno':'institucional',expediente_id:student?.id||Number(institution.id||0),
+      codigo_retencion:student?'FIN-PAG':'FIN-ING',folio:payment.folio,
+      titulo:`${student?'Comprobante de pago':'Comprobante de ingreso'} ${payment.folio}`,
+      version:1,estado:'vigente',confidencialidad:'restringido',alcance:'interno',
+      archivo_path:storagePath,archivo_nombre:`${payment.folio}.pdf`,
+      archivo_sha256:crypto.createHash('sha256').update(pdf).digest('hex'),
+      mime_type:'application/pdf',size_bytes:pdf.length,
+      metadatos:{origen:'recursos_monetarios',concepto:concept.nombre,importe:payment.importe,
+        metodo_pago:payment.metodo_pago,referencia_pago:payment.referencia_pago},
+      creado_por:user.id,actualizado_at:new Date().toISOString(),origen:'recursos_monetarios',
+      documento_oficial_id:official.id
+    }).select('*').single();
+    if(arce)throw arce;
+    archive=arc;
+    const {data:saved,error:pe}=await admin.from('recursos_pagos').update({
+      archivo_path:storagePath,archivo_sha256:crypto.createHash('sha256').update(pdf).digest('hex'),
+      documento_verificable_id:verification.id,comprobante_generado_at:new Date().toISOString()
+    }).eq('id',id).is('archivo_path',null).select('*').maybeSingle();
+    if(pe)throw pe;
+    if(!saved){
+      const current=await admin.from('recursos_pagos').select('*').eq('id',id).single();
+      if(current.error)throw current.error;
+      if(current.data?.archivo_path)return current.data;
+      throw Object.assign(new Error('No se pudo asociar el comprobante al pago.'),{status:409});
+    }
+    await audit(admin,{
+      userId:user.id,role:'recursos_monetarios',action:'finance_archive_payment_receipt',
+      module:'recursos_monetarios',entity:'recursos_pagos',entityId:id,
+      description:`Comprobante archivado para el pago ${payment.folio}.`,
+      after:{payment_id:id,official_id:official.id,archive_id:archive.id},req
+    });
+    return saved;
+  }catch(e){
+    try{if(storagePath)await admin.storage.from('archivo-escolar').remove([storagePath]);}catch{}
+    try{if(archive?.id)await admin.from('expedientes_documentales').delete().eq('id',archive.id);}catch{}
+    try{if(official?.id)await admin.from('documentos_oficiales_emitidos').delete().eq('id',official.id);}catch{}
+    try{if(verification?.id)await deleteVerifiableDocument(admin,verification.id);}catch{}
+    throw e;
+  }
+}
+
 async function financeReceiptUrl(admin,user,profile,body,req){
-  const id=Number(body.id||0);if(!id)throw Object.assign(new Error('Pago no válido.'),{status:400});const {data:p,error}=await admin.from('recursos_pagos').select('*,alumnos(id,nombre_completo,matricula)').eq('id',id).maybeSingle();if(error)throw error;if(!p)throw Object.assign(new Error('Pago no encontrado.'),{status:404});if(profile.rol==='alumno'){const sid=await studentId(admin,user.id);if(!sid||Number(sid.id)!==Number(p.alumno_id))throw Object.assign(new Error('No tienes acceso a este comprobante.'),{status:403});}else ensureFinanceRead(profile);if(!p.archivo_path)throw Object.assign(new Error('Este pago todavía no tiene comprobante archivado.'),{status:409});const {data,error:se}=await admin.storage.from('archivo-escolar').createSignedUrl(p.archivo_path,300);if(se)throw se;return {url:data?.signedUrl||data?.signedURL||null,expires_in:300,folio:p.folio,estado:p.estado};
+  const id=Number(body.id||0);if(!id)throw Object.assign(new Error('Pago no válido.'),{status:400});const {data:p,error}=await admin.from('recursos_pagos').select('*,alumnos(id,nombre_completo,matricula)').eq('id',id).maybeSingle();if(error)throw error;if(!p)throw Object.assign(new Error('Pago no encontrado.'),{status:404});if(profile.rol==='alumno'){const sid=await studentId(admin,user.id);if(!sid||Number(sid.id)!==Number(p.alumno_id))throw Object.assign(new Error('No tienes acceso a este comprobante.'),{status:403});}else ensureFinanceRead(profile);if(!p.archivo_path){const repaired=await ensureFinancePaymentReceipt(admin,user,p.id,req);p.archivo_path=repaired.archivo_path;}const {data,error:se}=await admin.storage.from('archivo-escolar').createSignedUrl(p.archivo_path,300);if(se)throw se;return {url:data?.signedUrl||data?.signedURL||null,expires_in:300,folio:p.folio,estado:p.estado};
 }
 
 async function financeStudentPayments(admin,user,profile){
