@@ -6,7 +6,8 @@ import {requireRoles} from '../lib/_admin.js';
 import {ensureFinancePaymentReceipt} from '../api/data.js';
 
 function bankOrigin(){
- const value=String(process.env.AURORA_BANK_ORIGIN||'https://banco-aurora.vercel.app').trim().replace(/\\/+$/,'');
+ let value=String(process.env.AURORA_BANK_ORIGIN||'https://banco-aurora.vercel.app').trim();
+ while(value.endsWith('/'))value=value.slice(0,-1);
  try{
   const parsed=new URL(value);
   if(parsed.protocol!=='https:'||parsed.username||parsed.password||parsed.pathname!=='/'||parsed.search||parsed.hash)
