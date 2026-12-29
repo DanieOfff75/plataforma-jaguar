@@ -136,8 +136,11 @@ export default async function auroraBanking(req,res){
    const p=await bankRequest('/api/merchant/intents','POST',{
     externalChargeRef:record.externalChargeRef,amount:money(record.due)
    });
+   const configuredOrigin=bankOrigin();
+   const returnedOrigin=resolveAuroraBankOrigin(p.checkoutOrigin||configuredOrigin);
+   if(returnedOrigin!==configuredOrigin)throw BAD(502,'Banco Aurora devolvió un origen de checkout distinto al convenio configurado.');
    return res.status(200).json({ok:true,chargeId:cargoId,amount:money(record.due),
-    intentId:p.intentId,checkoutUrl:p.checkoutUrl,checkoutOrigin:bankOrigin(),status:p.state});
+    intentId:p.intentId,checkoutUrl:p.checkoutUrl,checkoutOrigin:returnedOrigin,status:p.state});
   }
   if(action==='status'||action==='verify'){
    const id=req.body?.intentId;
