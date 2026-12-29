@@ -81,6 +81,19 @@ window.jaguarAuroraPaymentForm=function jaguarAuroraPaymentForm(){
  </div>`);
  const getCharge=()=>Number(document.getElementById('ja_aurora_charge')?.value||0);
  const show=m=>{const el=document.getElementById('ja_aurora_result');if(el)el.textContent=m;};
+ const showPayment=(message,paymentId,receiptReady)=>{
+  show(message);
+  const node=document.getElementById('ja_aurora_result');
+  if(!node||!paymentId)return;
+  const button=document.createElement('button');
+  button.type='button';button.className='btn primary mt-2';
+  button.textContent=receiptReady?'Imprimir ticket archivado':'Generar / recuperar ticket';
+  button.addEventListener('click',()=>{
+   if(typeof jaguarFinanceReceipt==='function')jaguarFinanceReceipt(paymentId);
+   else show('El visor de tickets no está disponible en esta pantalla.');
+  });
+  node.appendChild(document.createElement('br'));node.appendChild(button);
+ };
  document.getElementById('ja_aurora_create')?.addEventListener('click',async()=>{
   const btn=document.getElementById('ja_aurora_create');btn.disabled=true;
   try{
@@ -116,7 +129,7 @@ window.jaguarAuroraPaymentForm=function jaguarAuroraPaymentForm(){
     body:JSON.stringify({action:'verify_incoming',cargoId:getCharge(),reference})});
    const out=await rsp.json();
    if(!rsp.ok||!out.ok)throw Error(out.error||'No se pudo verificar el abono');
-   show('Abono confirmado: '+out.amount+' MXN. Referencia '+out.reference+'. Cargo escolar acreditado.');
+   showPayment('Abono confirmado: '+out.amount+' MXN. Referencia '+out.reference+'. Cargo escolar acreditado.'+(out.receiptReady?' Ticket archivado.':' Ticket pendiente de generación.'),out.paymentId,out.receiptReady);
   }catch(e){show(e.message)}finally{btn.disabled=false;}
  });
  document.getElementById('ja_aurora_verify')?.addEventListener('click',async()=>{
@@ -124,7 +137,7 @@ window.jaguarAuroraPaymentForm=function jaguarAuroraPaymentForm(){
   try{
    const id=document.getElementById('ja_aurora_intent').value.trim();
    const r=await jaguarAuroraFinanceAction('verify',getCharge(),id);
-   show('Confirmado: '+r.reference+' · '+r.amount+' MXN. Cargo escolar acreditado.');
+   showPayment('Confirmado: '+r.reference+' · '+r.amount+' MXN. Cargo escolar acreditado.'+(r.receiptReady?' Ticket archivado.':' Ticket pendiente de generación.'),r.paymentId,r.receiptReady);
   }catch(e){show(e.message)}finally{btn.disabled=false;}
  });
 };
