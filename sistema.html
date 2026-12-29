@@ -5212,7 +5212,16 @@ function jaguarFinanceExpenseTicket(id){
 </style></head><body><button class="print" onclick="print()">Imprimir ticket</button><div class="ticket"><div class="c"><b>ITHLA</b><br><b>TICKET DE EGRESO</b><br><span class="muted">RECURSOS MONETARIOS</span></div><div class="line"></div><div class="row"><span>Folio</span><b>${esc(e.folio)}</b></div><div class="row"><span>Fecha</span><span>${esc(e.fecha_egreso||'—')}</span></div><div class="line"></div><b>${esc(e.recursos_conceptos?.nombre||'EGRESO')}</b><p>${esc(e.descripcion||'')}</p><div class="row"><span>Proveedor</span><span>${esc(e.proveedor||'—')}</span></div><div class="row"><span>Método</span><span>${esc(e.metodo_pago||'—')}</span></div><div class="row"><span>Referencia</span><span>${esc(e.referencia_pago||'—')}</span></div><div class="line"></div><div class="row total"><span>TOTAL</span><span>${financeMoney(e.importe)}</span></div><div class="line"></div><div class="c muted">Estado: ${esc(e.estado)}<br>Documento interno de Recursos Monetarios<br>Conservar junto con la comprobación del gasto.</div></div></body></html>`;
  const w=window.open('','_blank','noopener');if(!w)return toast('El navegador bloqueó la ventana del ticket.');w.document.write(html);w.document.close();
 }
-async function jaguarFinanceReceipt(id){try{const d=await api('financeReceiptUrl',{method:'POST',body:{resource:'financeReceiptUrl',data:{id}}});if(d.url)window.open(d.url,'_blank','noopener');}catch(e){toast(e.message)}}
+async function jaguarFinanceReceipt(id){
+ const ticketWindow=window.open('about:blank','_blank');
+ if(!ticketWindow){toast('Permite las ventanas emergentes para imprimir el ticket.');return;}
+ try{
+  ticketWindow.document.write('<!doctype html><title>Jaguar · Comprobante</title><p style="font:16px sans-serif;padding:24px">Preparando comprobante archivado…</p>');
+  const d=await api('financeReceiptUrl',{method:'POST',body:{resource:'financeReceiptUrl',data:{id}}});
+  if(!d.url)throw Error('No se pudo obtener el archivo del comprobante.');
+  ticketWindow.location.replace(d.url);
+ }catch(e){try{ticketWindow.close()}catch{}toast(e.message)}
+}
 async function jaguarFinanceVoid(id){const motivo=prompt('Motivo de anulación:');if(!motivo?.trim())return;if(!confirm('El pago quedará anulado y el comprobante dejará de ser válido. ¿Continuar?'))return;try{await api('financeVoidPayment',{method:'POST',body:{resource:'financeVoidPayment',data:{id,motivo}}});toast('Pago anulado.');await loadPage('recursos_monetarios')}catch(e){toast(e.message)}}
 async function jaguarFinanceVoidTransfer(id){const motivo=prompt('Motivo de anulación de la transferencia:');if(!motivo?.trim())return;if(!confirm('La transferencia quedará anulada y dejará de afectar el saldo de las cuentas. ¿Continuar?'))return;try{await api('financeVoidTransfer',{method:'POST',body:{resource:'financeVoidTransfer',data:{id,motivo}}});toast('Transferencia anulada.');await loadPage('recursos_monetarios')}catch(e){toast(e.message)}}
 async function jaguarInstitutionStatisticsModule(){
