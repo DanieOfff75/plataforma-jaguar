@@ -98,13 +98,14 @@ window.jaguarAuroraPaymentForm=function jaguarAuroraPaymentForm(){
   const btn=document.getElementById('ja_aurora_create');btn.disabled=true;
   try{
    const r=await jaguarAuroraFinanceAction('create',getCharge());
-   document.getElementById('ja_aurora_intent').value=r.intentId;
    const u=new URL(r.checkoutUrl);
    const expectedOrigin=new URL(r.checkoutOrigin||'https://banco-aurora.vercel.app');
    const pathParts=u.pathname.split('/');
-   const validCheckoutPath=pathParts.length===3&&pathParts[1]==='checkout'&&/^[0-9a-f-]{36}$/i.test(pathParts[2]);
-   if(expectedOrigin.protocol!=='https:'||u.protocol!=='https:'||u.origin!==expectedOrigin.origin||!validCheckoutPath)
+   const validIntent=typeof r.intentId==='string'&&/^[0-9a-f-]{36}$/i.test(r.intentId);
+   const validCheckoutPath=pathParts.length===3&&pathParts[1]==='checkout'&&pathParts[2]===r.intentId;
+   if(!validIntent||expectedOrigin.protocol!=='https:'||u.protocol!=='https:'||u.origin!==expectedOrigin.origin||!validCheckoutPath)
     throw Error('La dirección bancaria no es válida.');
+   document.getElementById('ja_aurora_intent').value=r.intentId;
    const box=document.getElementById('ja_aurora_link');
    box.replaceChildren();
    const p=document.createElement('p');p.textContent='Importe: '+r.amount+' MXN · Enlace temporal de pago';
