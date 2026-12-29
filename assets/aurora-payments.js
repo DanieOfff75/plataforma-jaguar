@@ -101,7 +101,9 @@ window.jaguarAuroraPaymentForm=function jaguarAuroraPaymentForm(){
    document.getElementById('ja_aurora_intent').value=r.intentId;
    const u=new URL(r.checkoutUrl);
    const expectedOrigin=new URL(r.checkoutOrigin||'https://banco-aurora.vercel.app');
-   if(expectedOrigin.protocol!=='https:'||u.protocol!=='https:'||u.origin!==expectedOrigin.origin||!/^\\/checkout\\/[0-9a-f-]{36}$/i.test(u.pathname))
+   const pathParts=u.pathname.split('/');
+   const validCheckoutPath=pathParts.length===3&&pathParts[1]==='checkout'&&/^[0-9a-f-]{36}$/i.test(pathParts[2]);
+   if(expectedOrigin.protocol!=='https:'||u.protocol!=='https:'||u.origin!==expectedOrigin.origin||!validCheckoutPath)
     throw Error('La dirección bancaria no es válida.');
    const box=document.getElementById('ja_aurora_link');
    box.replaceChildren();
