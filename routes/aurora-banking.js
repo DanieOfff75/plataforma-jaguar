@@ -4,17 +4,9 @@
  */
 import {requireRoles} from '../lib/_admin.js';
 import {ensureFinancePaymentReceipt} from '../api/data.js';
+import {resolveAuroraBankOrigin} from '../lib/aurora-origin.js';
 
-function bankOrigin(){
- let value=String(process.env.AURORA_BANK_ORIGIN||'https://banco-aurora.vercel.app').trim();
- while(value.endsWith('/'))value=value.slice(0,-1);
- try{
-  const parsed=new URL(value);
-  if(parsed.protocol!=='https:'||parsed.username||parsed.password||parsed.pathname!=='/'||parsed.search||parsed.hash)
-   throw new Error('invalid origin');
-  return parsed.origin;
- }catch{throw BAD(503,'La dirección segura de Banco Aurora no está configurada correctamente.');}
-}
+function bankOrigin(){try{return resolveAuroraBankOrigin(process.env.AURORA_BANK_ORIGIN);}catch{throw BAD(503,'La dirección segura de Banco Aurora no está configurada correctamente.');}}
 const BAD=(status,message)=>Object.assign(new Error(message),{status});
 function cents(raw){
  const value=String(raw??'');
