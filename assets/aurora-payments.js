@@ -63,7 +63,7 @@ window.jaguarAuroraPaymentForm=function jaguarAuroraPaymentForm(){
  ${pending.map(x=>`<option value="${Number(x.id)}">${esc(x.folio||'Cargo '+x.id)} · ${esc(x.alumnos?.nombre_completo||'')} · pendiente ${financeMoney(x.remaining)}</option>`).join('')}
  </select></label>
  <button id="ja_aurora_create" class="btn primary w-full" ${pending.length?'':'disabled'}>Generar enlace de pago</button>
- <div id="ja_aurora_link" class="card text-sm" hidden></div>
+ <div id="ja_aurora_link" class="card text-sm space-y-3" hidden aria-live="polite"></div>
  <label class="block text-sm">ID de solicitud Aurora
  <input id="ja_aurora_intent" class="input mt-2" placeholder="Identificador UUID" autocomplete="off"></label>
  <div class="flex flex-wrap gap-2">
@@ -109,10 +109,23 @@ window.jaguarAuroraPaymentForm=function jaguarAuroraPaymentForm(){
    document.getElementById('ja_aurora_intent').value=r.intentId;
    const box=document.getElementById('ja_aurora_link');
    box.replaceChildren();
-   const p=document.createElement('p');p.textContent='Importe: '+r.amount+' MXN · Enlace temporal de pago';
-   const a=document.createElement('a');a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';a.className='btn primary inline-block mt-2';a.textContent='Abrir pago en Banco Aurora';
-   const copy=document.createElement('button');copy.type='button';copy.className='btn mt-2';copy.textContent='Copiar enlace de pago';copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(u.href);show('Enlace copiado. Ya puedes enviarlo al pagador.');}catch{show('No se pudo copiar automáticamente; abre el enlace y copia la dirección desde el navegador.');}});box.append(p,a,copy);box.hidden=false;
-   show('Enlace generado. El titular puede pagar desde Banco Aurora.');
+   const p=document.createElement('p');p.className='font-semibold';p.textContent='Importe: '+r.amount+' MXN · Enlace temporal de pago';
+   const urlLabel=document.createElement('label');urlLabel.className='block text-xs font-semibold';urlLabel.textContent='Enlace completo para compartir';
+   const urlField=document.createElement('input');urlField.type='url';urlField.readOnly=true;urlField.value=u.href;urlField.className='input mt-1 w-full';urlField.setAttribute('aria-label','Enlace completo de pago');urlLabel.append(urlField);
+   const qrWrap=document.createElement('div');qrWrap.className='flex flex-col items-center gap-2 rounded-xl border p-3';qrWrap.style.background='#fff';qrWrap.style.color='#111827';qrWrap.style.borderColor='#dbe3ec';
+   const qrTitle=document.createElement('strong');qrTitle.textContent='Código QR del enlace';qrTitle.style.color='#111827';
+   const qrImage=document.createElement('img');qrImage.alt='Código QR para abrir el enlace de pago de Banco Aurora';qrImage.width=240;qrImage.height=240;qrImage.style.width='min(240px,100%)';qrImage.style.height='auto';qrImage.decoding='async';
+   const qrHint=document.createElement('small');qrHint.textContent='Escanéalo con la cámara del teléfono para abrir el pago.';qrHint.style.color='#334155';
+   qrWrap.append(qrTitle,qrImage,qrHint);
+   const actions=document.createElement('div');actions.className='flex flex-wrap gap-2';
+   const a=document.createElement('a');a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';a.className='btn primary';a.textContent='Abrir pago en Banco Aurora';
+   const copy=document.createElement('button');copy.type='button';copy.className='btn';copy.textContent='Copiar enlace';copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(u.href);show('Enlace copiado. Ya puedes enviarlo al pagador.');}catch{urlField.focus();urlField.select();show('Selecciona y copia el enlace completo.');}});
+   const copyQr=document.createElement('button');copyQr.type='button';copyQr.className='btn';copyQr.textContent='Descargar QR';copyQr.addEventListener('click',()=>{const link=document.createElement('a');link.href=qrImage.src;link.download='aurora-pago-'+r.intentId+'.png';link.click();});
+   actions.append(a,copy,copyQr);box.append(p,urlLabel,qrWrap,actions);box.hidden=false;
+   try{const qrModule=await import('https://cdn.jsdelivr.net/npm/qrcode@1.5.4/+esm');qrImage.src=await qrModule.toDataURL(u.href,{width:480,margin:3,errorCorrectionLevel:'M'});}
+   catch{qrWrap.replaceChildren(qrTitle);const error=document.createElement('small');error.textContent='No se pudo generar el QR en este navegador. El enlace completo sigue disponible arriba.';error.style.color='#334155';qrWrap.append(error);copyQr.disabled=true;}
+   document.getElementById('ja_aurora_create').textContent='Generar un nuevo enlace';
+   show('Enlace generado. Puedes compartirlo o escanear el QR desde un teléfono.');
   }catch(e){show(e.message)}finally{btn.disabled=false;}
  });
  document.getElementById('ja_aurora_status')?.addEventListener('click',async()=>{
