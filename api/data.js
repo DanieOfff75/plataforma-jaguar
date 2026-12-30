@@ -2143,7 +2143,7 @@ export async function ensureFinancePaymentReceipt(admin,user,paymentId,req){
       if(current.error)throw current.error;
       if(current.data?.archivo_path){
         const {data:currentFile,error:currentFileError}=await admin.storage.from('archivo-escolar').download(current.data.archivo_path);
-        if(!currentFileError&&currentFile)return current.data;
+        if(!currentFileError&&currentFile)throw Object.assign(new Error('El comprobante fue archivado por otra solicitud. Vuelve a abrirlo.'),{status:409});
       }
       throw Object.assign(new Error('No se pudo asociar el comprobante al pago.'),{status:409});
     }
