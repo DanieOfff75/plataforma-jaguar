@@ -2043,7 +2043,6 @@ async function financeCancelPaymentRequest(admin,user,profile,body,req){
   const {data:updated,error:ue}=await admin.from('recursos_cargos').update({
     estado:'cancelado',
     notas:[String(charge.notas||''),`Cancelada por Recursos Monetarios: ${reason}`].filter(Boolean).join(' · ').slice(0,1000),
-    actualizado_at:now
   }).eq('id',id).in('estado',['pendiente','parcial']).select('*').maybeSingle();
   if(ue)throw ue;
   if(!updated)throw Object.assign(new Error('La solicitud cambió de estado. Actualiza la pantalla e inténtalo nuevamente.'),{status:409});
