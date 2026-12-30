@@ -139,3 +139,31 @@ body .modal .text-white{color:var(--j-ink)!important}body .modal .btn.primary,bo
 #app .j-workspace-tile:hover,#app .j-workspace-tile:focus-visible{border-color:var(--color-accent,#D4AF37);outline:1px solid var(--color-accent,#D4AF37)}
 #app .j-workspace-breadcrumb{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 @media(max-width:640px){#app .j-workspace-tile{min-height:96px}#app .j-workspace-summary{min-height:44px}}
+
+/* Auditoría de contraste: neutraliza superficies claras heredadas dentro del espacio de trabajo oscuro. */
+[data-jaguar-mode=dark] #app.jaguar-v3 #content [class~="bg-white"],
+[data-jaguar-mode=dark] #app.jaguar-v3 #content [class~="bg-gray-50"],
+[data-jaguar-mode=dark] #app.jaguar-v3 #content [class~="bg-slate-50"],
+[data-jaguar-mode=dark] #app.jaguar-v3 #content [class~="bg-neutral-50"]{
+ background:var(--j-surface)!important;color:var(--j-ink)!important;border-color:var(--j-line)!important;
+}
+[data-jaguar-mode=dark] #app.jaguar-v3 #content [class~="text-gray-900"],
+[data-jaguar-mode=dark] #app.jaguar-v3 #content [class~="text-slate-900"],
+[data-jaguar-mode=dark] #app.jaguar-v3 #content [class~="text-neutral-900"],
+[data-jaguar-mode=dark] #app.jaguar-v3 #content [class~="text-black"]{color:var(--j-ink)!important}
+[data-jaguar-mode=dark] #app.jaguar-v3 #content [class~="border-gray-200"],
+[data-jaguar-mode=dark] #app.jaguar-v3 #content [class~="border-slate-200"],
+[data-jaguar-mode=dark] #app.jaguar-v3 #content [class~="border-neutral-200"]{border-color:var(--j-line)!important}
+[data-jaguar-mode=dark] #app.jaguar-v3 #content input,
+[data-jaguar-mode=dark] #app.jaguar-v3 #content select,
+[data-jaguar-mode=dark] #app.jaguar-v3 #content textarea{
+ color:var(--j-ink)!important;background:var(--j-input)!important;border-color:var(--j-line)!important;
+}
+[data-jaguar-mode=dark] #app.jaguar-v3 #content input::placeholder,
+[data-jaguar-mode=dark] #app.jaguar-v3 #content textarea::placeholder{color:var(--j-muted)!important;opacity:1}
+[data-jaguar-mode=dark] #app.jaguar-v3 #content .table,
+[data-jaguar-mode=dark] #app.jaguar-v3 #content table{color:var(--j-ink)}
+[data-jaguar-mode=dark] #app.jaguar-v3 #content .table th,
+[data-jaguar-mode=dark] #app.jaguar-v3 #content table th{color:#dce9f4;border-color:var(--j-line)}
+[data-jaguar-mode=dark] #app.jaguar-v3 #content .table td,
+[data-jaguar-mode=dark] #app.jaguar-v3 #content table td{border-color:var(--j-line)}
