@@ -2045,9 +2045,11 @@ async function financeRegisterPayment(admin,user,profile,body,req){
   }catch(e){
     if(paymentUpdated||existingPath){
       try{
-        await admin.from('recursos_pagos').update({
+        const clearBrokenLink=()=>admin.from('recursos_pagos').update({
           archivo_path:null,archivo_sha256:null,documento_verificable_id:null,comprobante_generado_at:null
-        }).eq('id',id).eq('archivo_path',storagePath||existingPath);
+        }).eq('id',id);
+        if(storagePath)await clearBrokenLink().eq('archivo_path',storagePath);
+        if(existingPath&&existingPath!==storagePath)await clearBrokenLink().eq('archivo_path',existingPath);
       }catch{}
     }
     try{if(storagePath)await admin.storage.from('archivo-escolar').remove([storagePath]);}catch{}
