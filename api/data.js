@@ -2024,6 +2024,33 @@ async function financeCreateCharge(admin,user,profile,body,req){
   const cycle=await activeCycle(admin);const folio=financeFolio('CARGO');const row={folio,alumno_id:alumnoId,concepto_id:conceptId,ciclo_escolar:cycle,importe:Number(importe.toFixed(2)),fecha_cargo:body.fecha_cargo||new Date().toISOString().slice(0,10),fecha_limite:body.fecha_limite||null,referencia:String(body.referencia||'').trim().slice(0,240)||null,notas:String(body.notas||'').trim().slice(0,1000)||null,creado_por:user.id};const {data,error}=await admin.from('recursos_cargos').insert(row).select('*,recursos_conceptos(id,codigo,nombre)').single();if(error)throw error;await audit(admin,{userId:user.id,role:profile.rol,action:'finance_create_charge',module:'recursos_monetarios',entity:'recursos_cargos',entityId:data.id,description:`Cargo ${data.folio} por ${fmtMoney(data.importe)}.`,after:data,req});return data;
 }
 
+
+async function financeCancelPaymentRequest(admin,user,profile,body,req){
+  ensureFinanceWrite(profile);
+  const id=Number(body.id||0),reason=String(body.motivo||'').trim().slice(0,1000);
+  if(!id||reason.length<5)throw Object.assign(new Error('Indica la solicitud y un motivo de cancelación.'),{status:400});
+  const {data:charge,error:ce}=await admin.from('recursos_cargos')
+    .select('*,recursos_conceptos(codigo,nombre)').eq('id',id).maybeSingle();
+  if(ce)throw ce;
+  if(!charge)throw Object.assign(new Error('Solicitud de pago no encontrada.'),{status:404});
+  const isCredentialRequest=String(charge.notas||'').includes('Solicitud de pago de credencial escolar.');
+  if(!isCredentialRequest)throw Object.assign(new Error('Esta operación solo permite cancelar solicitudes de pago pendientes; los cargos ordinarios se administran por su flujo correspondiente.'),{status:403});
+  if(['cancelado','anulado'].includes(String(charge.estado||'').toLowerCase()))throw Object.assign(new Error('La solicitud ya está cancelada.'),{status:409});
+  const {data:payments,error:pe}=await admin.from('recursos_pagos').select('id,estado,importe').eq('cargo_id',id).limit(100);
+  if(pe)throw pe;
+  if((payments||[]).some(p=>p.estado!=='anulado'))throw Object.assign(new Error('La solicitud ya tiene pagos asociados. No se puede cancelar; primero debe resolverse el pago mediante el procedimiento de anulación.'),{status:409});
+  const now=new Date().toISOString();
+  const {data:updated,error:ue}=await admin.from('recursos_cargos').update({
+    estado:'cancelado',
+    notas:[String(charge.notas||''),`Cancelada por Recursos Monetarios: ${reason}`].filter(Boolean).join(' · ').slice(0,1000),
+    actualizado_at:now
+  }).eq('id',id).in('estado',['pendiente','parcial']).select('*').maybeSingle();
+  if(ue)throw ue;
+  if(!updated)throw Object.assign(new Error('La solicitud cambió de estado. Actualiza la pantalla e inténtalo nuevamente.'),{status:409});
+  await audit(admin,{userId:user.id,role:profile.rol,action:'finance_cancel_payment_request',module:'recursos_monetarios',entity:'recursos_cargos',entityId:id,description:`Solicitud de pago ${charge.folio} cancelada.`,before:charge,after:updated,req});
+  return updated;
+}
+
 async function financeRegisterPayment(admin,user,profile,body,req){
   ensureFinanceWrite(profile);
   const chargeId=Number(body.cargo_id||0)||null,studentIdValue=Number(body.alumno_id||0)||null,conceptIdValue=Number(body.concepto_id||0)||null,accountId=Number(body.cuenta_id||0),importe=Number(body.importe||0);if(!(importe>0)||!accountId)throw Object.assign(new Error('Captura un importe válido y selecciona la cuenta receptora.'),{status:400});
@@ -5171,6 +5198,7 @@ export default async function handler(
     if(req.method==='POST' && req.body?.resource==='financeCreateCharge'){const data=await financeCreateCharge(adminClient,user,profile,req.body?.data||req.body||{},req);return res.status(200).json({ok:true,data,message:'Cargo registrado.'});}
     if(req.method==='POST' && req.body?.resource==='financeRegisterPayment'){const data=await financeRegisterPayment(adminClient,user,profile,req.body?.data||req.body||{},req);return res.status(200).json({ok:true,data,message:'Pago registrado y comprobante generado.'});}
     if(req.method==='POST' && req.body?.resource==='financeReceiptUrl'){const data=await financeReceiptUrl(adminClient,user,profile,req.body?.data||req.body||{},req);return res.status(200).json({ok:true,data});}
+    if(req.method==='POST' && req.body?.resource==='financeCancelPaymentRequest'){const data=await financeCancelPaymentRequest(adminClient,user,profile,req.body?.data||req.body||{},req);return res.status(200).json({ok:true,data,message:'Solicitud de pago cancelada.'});}
     if(req.method==='POST' && req.body?.resource==='financeVoidPayment'){const data=await financeVoidPayment(adminClient,user,profile,req.body?.data||req.body||{},req);return res.status(200).json({ok:true,data,message:'Pago anulado.'});}
     if(req.method==='POST' && req.body?.resource==='financeCreateExpense'){const data=await financeCreateExpense(adminClient,user,profile,req.body?.data||req.body||{},req);return res.status(200).json({ok:true,data,message:'Egreso registrado.'});}
     if(req.method==='POST' && req.body?.resource==='financeApproveExpense'){const data=await financeApproveExpense(adminClient,user,profile,req.body?.data||req.body||{},req);return res.status(200).json({ok:true,data,message:'Egreso aprobado.'});}
