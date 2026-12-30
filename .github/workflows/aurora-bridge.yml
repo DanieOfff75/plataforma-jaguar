@@ -1,0 +1,27 @@
+name: Jaguar Aurora bridge checks
+
+on:
+  push:
+    branches:
+      - feature/aurora-bridge-hardening
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  aurora-bridge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check bridge syntax
+        run: node --check routes/aurora-banking.js && node --check assets/aurora-payments.js && node --check assets/aurora-cash-transfer.js
+      - name: Test secure bank origin
+        run: node --test tests/aurora-origin.test.mjs

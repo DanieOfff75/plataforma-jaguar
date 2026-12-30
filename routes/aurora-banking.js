@@ -4,8 +4,9 @@
  */
 import {requireRoles} from '../lib/_admin.js';
 import {ensureFinancePaymentReceipt} from '../api/data.js';
+import {resolveAuroraBankOrigin} from '../lib/aurora-origin.js';
 
-const BANK='https://banco-aurora.vercel.app';
+function bankOrigin(){try{return resolveAuroraBankOrigin(process.env.AURORA_BANK_ORIGIN);}catch{throw BAD(503,'La dirección segura de Banco Aurora no está configurada correctamente.');}}
 const BAD=(status,message)=>Object.assign(new Error(message),{status});
 function cents(raw){
  const value=String(raw??'');
@@ -22,7 +23,7 @@ async function bankRequest(path,method='GET',payload=null){
  const controller=new AbortController();
  const timeout=setTimeout(()=>controller.abort(),12000);
  try{
-  const r=await fetch(BANK+path,{
+  const r=await fetch(bankOrigin()+path,{
    method,headers:{authorization:'Bearer '+secret,'content-type':'application/json'},
    ...(payload?{body:JSON.stringify(payload)}:{}),signal:controller.signal
   });
@@ -135,8 +136,11 @@ export default async function auroraBanking(req,res){
    const p=await bankRequest('/api/merchant/intents','POST',{
     externalChargeRef:record.externalChargeRef,amount:money(record.due)
    });
+   const configuredOrigin=bankOrigin();
+   const returnedOrigin=resolveAuroraBankOrigin(p.checkoutOrigin||configuredOrigin);
+   if(returnedOrigin!==configuredOrigin)throw BAD(502,'Banco Aurora devolvió un origen de checkout distinto al convenio configurado.');
    return res.status(200).json({ok:true,chargeId:cargoId,amount:money(record.due),
-    intentId:p.intentId,checkoutUrl:p.checkoutUrl,status:p.state});
+    intentId:p.intentId,checkoutUrl:p.checkoutUrl,checkoutOrigin:returnedOrigin,status:p.state});
   }
   if(action==='status'||action==='verify'){
    const id=req.body?.intentId;

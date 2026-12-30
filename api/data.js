@@ -2033,7 +2033,7 @@ async function financeRegisterPayment(admin,user,profile,body,req){
   if(!concept){const {data:c,error:ce}=await admin.from('recursos_conceptos').select('*').eq('id',conceptIdValue).eq('activo',true).maybeSingle();if(ce)throw ce;if(!c||!['cobro','ambos'].includes(c.tipo))throw Object.assign(new Error('Selecciona un concepto de cobro válido.'),{status:400});concept=c;}
   const {data:account,error:ae}=await admin.from('recursos_cuentas').select('*').eq('id',accountId).eq('activo',true).maybeSingle();if(ae)throw ae;if(!account)throw Object.assign(new Error('Cuenta receptora no válida.'),{status:400});
   const signer=await requireOfficialResponsible(admin,'RM');if(!student&&charge)throw Object.assign(new Error('El cargo debe pertenecer a un alumno.'),{status:409});if(!student&&!String(body.pagador_nombre||'').trim())throw Object.assign(new Error('Para un ingreso institucional captura el nombre de quien realizó el pago.'),{status:400});const cycle=await activeCycle(admin);const folio=financeFolio('PAG');const payment={folio,alumno_id:student?.id||null,cargo_id:charge?.id||null,concepto_id:concept.id,cuenta_id:account.id,ciclo_escolar:cycle,importe:Number(importe.toFixed(2)),metodo_pago:['efectivo','transferencia','deposito','tarjeta','otro'].includes(String(body.metodo_pago||''))?body.metodo_pago:'otro',referencia_pago:String(body.referencia_pago||'').trim().slice(0,240)||null,fecha_pago:body.fecha_pago||new Date().toISOString().slice(0,10),estado:'registrado',recibio_por:user.id,pagador_nombre:String(body.pagador_nombre||student?.nombre_completo||'').trim().slice(0,180)||null,notas:String(body.notas||'').trim().slice(0,1000)||null};const documentType=student?'CON-PAG':'CON-ING';
-  let verification=null,storagePath=null,official=null,archive=null;
+  let verification=null,storagePath=null,official=null,archive=null,paymentUpdated=false;
   try{
     verification=await registerVerifiableDocument(admin,{folio,tipo:documentType,titulo:'Constancia / comprobante de pago',alumno_id:student?.id||null,created_by:user.id,req,payload:{institucion:await institutionPayload(admin),alumno:student?{nombre:student.nombre_completo,matricula:student.matricula,grupo:student.grupos?.clave}:null,concepto:concept.nombre,importe:payment.importe,fecha_pago:payment.fecha_pago,estado:'valido'}});
     const institution=await getInstitution(admin);const qr=await qrPng(verification.verificationUrl,{size:190});const pdf=await buildPaymentReceiptPdf({admin,institution,payment,student,concept,signer,verificationUrl:verification.verificationUrl,qrBytes:qr,documentType});storagePath=`finanzas/pagos/${String(payment.fecha_pago).slice(0,4)}/${folio}.pdf`;const {error:up}=await admin.storage.from('archivo-escolar').upload(storagePath,pdf,{contentType:'application/pdf',upsert:false,cacheControl:'3600'});if(up)throw up;
@@ -2043,6 +2043,15 @@ async function financeRegisterPayment(admin,user,profile,body,req){
     await audit(admin,{userId:user.id,role:profile.rol,action:'finance_register_payment',module:'recursos_monetarios',entity:'recursos_pagos',entityId:saved.id,description:`Pago ${folio} por ${fmtMoney(saved.importe)}.`,after:{payment:saved,official_id:official.id,archive_id:archive.id},req});
     return {payment:saved,official,archive,verification_url:verification.verificationUrl,pdf_base64:pdf.toString('base64'),filename:`${folio}.pdf`};
   }catch(e){
+    if(paymentUpdated||existingPath){
+      try{
+        const clearBrokenLink=()=>admin.from('recursos_pagos').update({
+          archivo_path:null,archivo_sha256:null,documento_verificable_id:null,comprobante_generado_at:null
+        }).eq('id',id);
+        if(storagePath)await clearBrokenLink().eq('archivo_path',storagePath);
+        if(existingPath&&existingPath!==storagePath)await clearBrokenLink().eq('archivo_path',existingPath);
+      }catch{}
+    }
     try{if(storagePath)await admin.storage.from('archivo-escolar').remove([storagePath]);}catch{}
     try{if(archive?.id)await admin.from('expedientes_documentales').delete().eq('id',archive.id);}catch{}
     try{if(official?.id)await admin.from('documentos_oficiales_emitidos').delete().eq('id',official.id);}catch{}
@@ -2061,7 +2070,11 @@ export async function ensureFinancePaymentReceipt(admin,user,paymentId,req){
     .eq('id',id).maybeSingle();
   if(error)throw error;
   if(!payment)throw Object.assign(new Error('Pago no encontrado.'),{status:404});
-  if(payment.archivo_path)return payment;
+  const existingPath=String(payment.archivo_path||'').trim()||null;
+  if(existingPath){
+    const {data:archived,error:archiveError}=await admin.storage.from('archivo-escolar').download(existingPath);
+    if(!archiveError&&archived)return payment;
+  }
 
   const student=payment.alumnos||null;
   const concept=payment.recursos_conceptos||{nombre:'Pago escolar'};
@@ -2085,7 +2098,10 @@ export async function ensureFinancePaymentReceipt(admin,user,paymentId,req){
       admin,institution,payment,student,concept,signer,
       verificationUrl:verification.verificationUrl,qrBytes:qr,documentType
     });
-    storagePath=`finanzas/pagos/${String(payment.fecha_pago||new Date().toISOString()).slice(0,4)}/${payment.folio}.pdf`;
+    const canonicalPath=`finanzas/pagos/${String(payment.fecha_pago||new Date().toISOString()).slice(0,4)}/${payment.folio}.pdf`;
+    storagePath=existingPath
+      ?existingPath.replace(/\.pdf$/i,'')+'-reparado-'+crypto.randomUUID()+'.pdf'
+      :canonicalPath;
     const {error:up}=await admin.storage.from('archivo-escolar').upload(storagePath,pdf,{
       contentType:'application/pdf',upsert:false,cacheControl:'3600'
     });
@@ -2117,17 +2133,23 @@ export async function ensureFinancePaymentReceipt(admin,user,paymentId,req){
     }).select('*').single();
     if(arce)throw arce;
     archive=arc;
-    const {data:saved,error:pe}=await admin.from('recursos_pagos').update({
+    let paymentUpdate=admin.from('recursos_pagos').update({
       archivo_path:storagePath,archivo_sha256:crypto.createHash('sha256').update(pdf).digest('hex'),
       documento_verificable_id:verification.id,comprobante_generado_at:new Date().toISOString()
-    }).eq('id',id).is('archivo_path',null).select('*').maybeSingle();
+    }).eq('id',id);
+    paymentUpdate=existingPath?paymentUpdate.eq('archivo_path',existingPath):paymentUpdate.is('archivo_path',null);
+    const {data:saved,error:pe}=await paymentUpdate.select('*').maybeSingle();
     if(pe)throw pe;
     if(!saved){
       const current=await admin.from('recursos_pagos').select('*').eq('id',id).single();
       if(current.error)throw current.error;
-      if(current.data?.archivo_path)return current.data;
+      if(current.data?.archivo_path){
+        const {data:currentFile,error:currentFileError}=await admin.storage.from('archivo-escolar').download(current.data.archivo_path);
+        if(!currentFileError&&currentFile)throw Object.assign(new Error('El comprobante fue archivado por otra solicitud. Vuelve a abrirlo.'),{status:409});
+      }
       throw Object.assign(new Error('No se pudo asociar el comprobante al pago.'),{status:409});
     }
+    paymentUpdated=true;
     await audit(admin,{
       userId:user.id,role:'recursos_monetarios',action:'finance_archive_payment_receipt',
       module:'recursos_monetarios',entity:'recursos_pagos',entityId:id,
@@ -2145,7 +2167,7 @@ export async function ensureFinancePaymentReceipt(admin,user,paymentId,req){
 }
 
 async function financeReceiptUrl(admin,user,profile,body,req){
-  const id=Number(body.id||0);if(!id)throw Object.assign(new Error('Pago no válido.'),{status:400});const {data:p,error}=await admin.from('recursos_pagos').select('*,alumnos(id,nombre_completo,matricula)').eq('id',id).maybeSingle();if(error)throw error;if(!p)throw Object.assign(new Error('Pago no encontrado.'),{status:404});if(profile.rol==='alumno'){const sid=await studentId(admin,user.id);if(!sid||Number(sid.id)!==Number(p.alumno_id))throw Object.assign(new Error('No tienes acceso a este comprobante.'),{status:403});}else ensureFinanceRead(profile);if(!p.archivo_path){const repaired=await ensureFinancePaymentReceipt(admin,user,p.id,req);p.archivo_path=repaired.archivo_path;}const {data,error:se}=await admin.storage.from('archivo-escolar').createSignedUrl(p.archivo_path,300);if(se)throw se;return {url:data?.signedUrl||data?.signedURL||null,expires_in:300,folio:p.folio,estado:p.estado};
+  const id=Number(body.id||0);if(!id)throw Object.assign(new Error('Pago no válido.'),{status:400});const {data:p,error}=await admin.from('recursos_pagos').select('*,alumnos(id,nombre_completo,matricula)').eq('id',id).maybeSingle();if(error)throw error;if(!p)throw Object.assign(new Error('Pago no encontrado.'),{status:404});if(profile.rol==='alumno'){const sid=await studentId(admin,user.id);if(!sid||Number(sid.id)!==Number(p.alumno_id))throw Object.assign(new Error('No tienes acceso a este comprobante.'),{status:403});}else ensureFinanceRead(profile);const repaired=await ensureFinancePaymentReceipt(admin,user,p.id,req);p.archivo_path=repaired.archivo_path;if(!p.archivo_path)throw Object.assign(new Error('No se pudo recuperar el archivo del comprobante.'),{status:409});const {data,error:se}=await admin.storage.from('archivo-escolar').createSignedUrl(p.archivo_path,300);if(se)throw se;return {url:data?.signedUrl||data?.signedURL||null,expires_in:300,folio:p.folio,estado:p.estado};
 }
 
 async function financeStudentPayments(admin,user,profile){
