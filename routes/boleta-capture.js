@@ -68,6 +68,7 @@ export default async function handler(req,res){
    if(ge||se||ae)throw fail('No se pudo validar la asignación de entrega.',503);
    if(!groupLink||!student)throw fail('El alumno no pertenece a un grupo habilitado en esta jornada.',403);
    if(Number(advisor?.docente_id)!==Number(teacher.id))throw fail('No eres el asesor asignado a este grupo.',403);
+   await db.from('jaguar_entrega_boletas_sessions').update({estado:'expired'}).eq('asesor_user_id',user.id).eq('alumno_id',studentId).eq('estado','active').lt('expires_at',new Date().toISOString());
    const {data:existing,error:ee}=await db.from('jaguar_entrega_boletas_sessions').select('id,expires_at,estado').eq('asesor_user_id',user.id).eq('alumno_id',studentId).eq('estado','active').gt('expires_at',new Date().toISOString()).maybeSingle();
    if(ee)throw fail('No se pudo consultar una sesión anterior.',503);
    if(existing)await db.from('jaguar_entrega_boletas_sessions').update({estado:'cancelled'}).eq('id',existing.id).eq('estado','active');
