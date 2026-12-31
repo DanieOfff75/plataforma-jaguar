@@ -126,6 +126,7 @@ export default async function handler(req,res){
    if(config.requiere_credencial_frente&&!payload.credencial_matricula)throw fail('Captura la matrícula impresa al frente de la credencial.',422);
    if(config.requiere_credencial_reverso&&!payload.credencial_codigo_matricula)throw fail('Captura el código de matrícula del reverso de la credencial.',422);
    if(config.requiere_identificacion_acompanante&&(!payload.acompanante_presente||!payload.photoState.guardian||!payload.acompanante_nombre||!payload.acompanante_parentesco||!payload.acompanante_documento_tipo||!payload.confirmations.guardian))throw fail('Esta jornada requiere la identificación y los datos del padre, madre o tutor.',422);
+   if(payload.acompanante_presente&&(!payload.photoState.guardian||!payload.acompanante_nombre||!payload.acompanante_parentesco||!payload.acompanante_documento_tipo||!payload.confirmations.guardian))throw fail('Completa la identificación del acompañante y confirma su revisión.',422);
    const expectedMatricula=norm(student.matricula);
    const matriculas=[['boleta',payload.boleta_matricula],['credencial frente',payload.credencial_matricula],['credencial reverso',payload.credencial_codigo_matricula]].filter(([,v])=>v).map(([source,value])=>({source,value:norm(value)}));
    const nameChecks=[['boleta',payload.boleta_nombre],['credencial',payload.credencial_nombre]].filter(([,v])=>v).map(([source,value])=>({source,match:sameName(value,student.nombre_completo)}));
