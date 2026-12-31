@@ -3,6 +3,8 @@ import {getClients,requireRoles} from '../lib/_admin.js';
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const hash=value=>crypto.createHash('sha256').update(String(value)).digest('hex');
 const clean=(value,max=180)=>String(value??'').trim().replace(/[\u0000-\u001f]/g,' ').slice(0,max);
+const norm=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+const sameName=(a,b)=>{const x=norm(a),y=norm(b);if(!x||!y)return false;if(x===y||x.includes(y)||y.includes(x))return true;const xs=new Set(String(a??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().split(/[^A-Z0-9]+/).filter(t=>t.length>1));const ys=String(b??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().split(/[^A-Z0-9]+/).filter(t=>t.length>1);const matched=ys.filter(t=>xs.has(t)).length;return ys.length>0&&matched/ys.length>=0.8;};
 async function auth(req,roles=['docente']){
  const result=await requireRoles(req,roles);
  if(!result?.user?.id||!result?.profile?.activo||!result?.adminClient)throw fail('Sesión no autorizada.',403);
@@ -31,7 +33,7 @@ export default async function handler(req,res){
    const token=String(req.query.token||'');
    if(!/^[a-f0-9]{64}$/i.test(token))throw fail('Enlace de captura inválido.',403);
    const db=getClients({headers:{}}).adminClient;
-   const {data,error}=await db.from('jaguar_entrega_boletas_sessions').select('id,estado,expires_at,config_id,alumno_id,grupo_id,mobile_opened_at,alumnos(nombre_completo,matricula),grupos(clave),jaguar_entrega_boletas_config(requiere_boleta_previa,requiere_credencial_frente,requiere_credencial_reverso)').eq('token_hash',hash(token)).maybeSingle();
+   const {data,error}=await db.from('jaguar_entrega_boletas_sessions').select('id,estado,expires_at,config_id,alumno_id,grupo_id,mobile_opened_at,alumnos(nombre_completo,matricula),grupos(clave),jaguar_entrega_boletas_config(requiere_boleta_previa,requiere_credencial_frente,requiere_credencial_reverso,requiere_identificacion_acompanante)').eq('token_hash',hash(token)).maybeSingle();
    if(error)throw fail('No se pudo validar el enlace de captura.',503);
    if(!data||data.estado!=='active'||new Date(data.expires_at).getTime()<=Date.now())throw fail('El enlace venció o ya fue utilizado. Solicita un nuevo QR al asesor.',410);
    if(!data.mobile_opened_at){const openedAt=new Date().toISOString();const {error:openError}=await db.from('jaguar_entrega_boletas_sessions').update({mobile_opened_at:openedAt}).eq('id',data.id).eq('estado','active').is('mobile_opened_at',null);if(openError)throw fail('No se pudo registrar la conexión del teléfono.',503);data.mobile_opened_at=openedAt;}
@@ -103,14 +105,37 @@ export default async function handler(req,res){
    if(!/^[a-f0-9]{64}$/i.test(token))throw fail('Enlace de captura inválido.',403);
    const payload=validPayload(req.body.payload);
    const db=getClients({headers:{}}).adminClient;
-   const {data:session,error}=await db.from('jaguar_entrega_boletas_sessions').select('id,estado,expires_at,config_id').eq('token_hash',hash(token)).maybeSingle();
+   const {data:session,error}=await db.from('jaguar_entrega_boletas_sessions').select('id,estado,expires_at,config_id,alumno_id,grupo_id,asesor_docente_id').eq('token_hash',hash(token)).maybeSingle();
    if(error)throw fail('No se pudo validar el enlace de captura.',503);
    if(!session||session.estado!=='active'||new Date(session.expires_at).getTime()<=Date.now())throw fail('El enlace venció o ya fue utilizado. Solicita un nuevo QR al asesor.',410);
-   const {data:config,error:ce}=await db.from('jaguar_entrega_boletas_config').select('requiere_boleta_previa,requiere_credencial_frente,requiere_credencial_reverso').eq('id',session.config_id).maybeSingle();
+   const {data:config,error:ce}=await db.from('jaguar_entrega_boletas_config').select('requiere_boleta_previa,requiere_credencial_frente,requiere_credencial_reverso,requiere_identificacion_acompanante').eq('id',session.config_id).maybeSingle();
    if(ce||!config)throw fail('No se pudo consultar la configuración de documentos.',503);
    if(config.requiere_boleta_previa&&(!payload.photoState.boleta||!payload.boleta_nombre||!payload.confirmations.boleta||!payload.confirmations.retired))throw fail('Falta revisar la boleta anterior.',422);
    if(config.requiere_credencial_frente&&(!payload.photoState.credfront||!payload.credencial_nombre||!payload.confirmations.credfront))throw fail('Falta revisar el frente de la credencial.',422);
    if(config.requiere_credencial_reverso&&(!payload.photoState.credback||!payload.confirmations.credback))throw fail('Falta revisar el reverso de la credencial.',422);
+   const {data:student,error:studentError}=await db.from('alumnos').select('id,nombre_completo,matricula,grupo_id,activo').eq('id',session.alumno_id).eq('grupo_id',session.grupo_id).maybeSingle();
+   if(studentError)throw fail('No se pudo comprobar el expediente del alumno.',503);
+   if(!student||student.activo===false)throw fail('El alumno ya no pertenece al grupo de esta sesión.',409);
+   const [advisorResult,groupResult]=await Promise.all([
+    db.from('jaguar_tutoria_asesores').select('docente_id').eq('ciclo',(await db.from('jaguar_entrega_boletas_config').select('ciclo').eq('id',session.config_id).single()).data?.ciclo||'').eq('grupo_id',session.grupo_id).maybeSingle(),
+    db.from('jaguar_entrega_boletas_grupos').select('grupo_id').eq('config_id',session.config_id).eq('grupo_id',session.grupo_id).maybeSingle()
+   ]);
+   if(advisorResult.error||groupResult.error)throw fail('No se pudo revalidar la asignación del asesor.',503);
+   if(Number(advisorResult.data?.docente_id)!==Number(session.asesor_docente_id)||!groupResult.data)throw fail('La asignación de asesor o grupo cambió. Solicita un nuevo enlace.',409);
+   if(config.requiere_boleta_previa&&!payload.boleta_matricula)throw fail('Captura la matrícula impresa en la boleta anterior.',422);
+   if(config.requiere_credencial_frente&&!payload.credencial_matricula)throw fail('Captura la matrícula impresa al frente de la credencial.',422);
+   if(config.requiere_credencial_reverso&&!payload.credencial_codigo_matricula)throw fail('Captura el código de matrícula del reverso de la credencial.',422);
+   if(config.requiere_identificacion_acompanante&&(!payload.acompanante_presente||!payload.photoState.guardian||!payload.acompanante_nombre||!payload.acompanante_parentesco||!payload.acompanante_documento_tipo||!payload.confirmations.guardian))throw fail('Esta jornada requiere la identificación y los datos del padre, madre o tutor.',422);
+   const expectedMatricula=norm(student.matricula);
+   const matriculas=[['boleta',payload.boleta_matricula],['credencial frente',payload.credencial_matricula],['credencial reverso',payload.credencial_codigo_matricula]].filter(([,v])=>v).map(([source,value])=>({source,value:norm(value)}));
+   const nameChecks=[['boleta',payload.boleta_nombre],['credencial',payload.credencial_nombre]].filter(([,v])=>v).map(([source,value])=>({source,match:sameName(value,student.nombre_completo)}));
+   const crossMatriculaMismatch=matriculas.some(x=>x.value!==expectedMatricula);
+   const nameMismatch=nameChecks.some(x=>!x.match);
+   const analyses=Object.entries(payload.documentAnalysis||{}).filter(([,v])=>v);
+   const qualityWarnings=analyses.flatMap(([kind,v])=>(v.warnings||[]).map(w=>kind+': '+w));
+   const lowConfidence=analyses.some(([,v])=>v.review_required||Number(v.ocr_confidence)<65||Object.values(v.field_confidence||{}).some(n=>Number(n)<70));
+   const serverValidation={status:crossMatriculaMismatch||nameMismatch||lowConfidence||qualityWarnings.length?'review':'review_required_visual',studentMatched:!crossMatriculaMismatch&&!nameMismatch,matricula:{expected:student.matricula,observed:matriculas.map(x=>({source:x.source,match:x.value===expectedMatricula}))},names:nameChecks,qualityWarnings,lowConfidence,photoEvidence:'client_side_only',messages:[...(crossMatriculaMismatch?['Una o más matrículas no coinciden con el expediente oficial.']:[]),...(nameMismatch?['Uno o más nombres no coinciden con el expediente oficial.']:[]),...(lowConfidence?['Hay campos OCR con confianza baja o revisión manual requerida.']:[]),...qualityWarnings,'La fotografía y el OCR se procesaron en el teléfono; el servidor no conserva la imagen. La autenticidad requiere revisión visual del asesor.']};
+   payload.validation=serverValidation;
    const {data:updated,error:ue}=await db.from('jaguar_entrega_boletas_sessions').update({estado:'submitted',capture_payload:payload,submitted_at:new Date().toISOString()}).eq('id',session.id).eq('estado','active').gt('expires_at',new Date().toISOString()).select('id').maybeSingle();
    if(ue||!updated)throw fail('La sesión ya expiró o fue utilizada. Solicita otro QR.',410);
    return res.status(200).json({ok:true,data:{submitted:true}});
