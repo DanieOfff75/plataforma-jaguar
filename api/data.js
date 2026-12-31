@@ -1967,8 +1967,8 @@ async function buildPaymentReceiptPdf({admin,institution,payment,student,concept
   // El código lineal contiene únicamente el folio del recibo.
   if(payment.folio){
     center(page,'ESCANEE PARA CAPTURAR EL FOLIO',bold,6.5,y); y-=8;
-    drawCode128(page,String(payment.folio),{x:margin,y:y-21,width:lineWidth,height:20,color:rgb(.04,.06,.08)});
-    y-=28;
+    drawCode128(page,String(payment.folio),{x:margin,y:y-30,width:lineWidth,height:28,color:rgb(.04,.06,.08)});
+    y-=37;
     center(page,String(payment.folio),mono,6.2,y); y-=10;
   }
 
@@ -3852,6 +3852,9 @@ async function lateStudentCredentialsPdf({nombre_completo,matricula,email,tempor
     y-=30;
   }
   page.drawText('El alumno debe cambiar la contraseña en su primer acceso.',{x:48,y:y-12,size:9,font:regular});
+  page.drawText('CÓDIGO DE BARRAS · MATRÍCULA',{x:156,y:462,size:9,font:bold});
+  drawCode128(page,String(matricula||'').trim().toUpperCase(),{x:156,y:418,width:300,height:32,color:rgb(.04,.06,.08)});
+  page.drawText(String(matricula||''),{x:156,y:402,size:9,font:bold});
   return Buffer.from(await pdf.save()).toString('base64');
 }
 function lateTempPassword(){
