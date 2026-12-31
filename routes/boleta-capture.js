@@ -18,6 +18,7 @@ function validPayload(raw){
   acompanante_presente:p.acompanante_presente===true,photoState:{
    boleta:p.photoState?.boleta===true,credfront:p.photoState?.credfront===true,credback:p.photoState?.credback===true,guardian:p.photoState?.guardian===true
   },
+  documentAnalysis:p.documentAnalysis&&typeof p.documentAnalysis==='object'?Object.fromEntries(['boleta','credfront','credback','guardian'].map(k=>{const d=p.documentAnalysis[k];if(!d||typeof d!=='object')return [k,null];return [k,{quality:d.quality&&typeof d.quality==='object'?{quality_score:Math.max(0,Math.min(100,Number(d.quality.quality_score)||0)),warnings:Array.isArray(d.quality.warnings)?d.quality.warnings.slice(0,8).map(x=>clean(x,140)):[]}:null,ocr_confidence:Math.max(0,Math.min(100,Number(d.ocr_confidence)||0)),field_confidence:d.field_confidence&&typeof d.field_confidence==='object'?Object.fromEntries(Object.entries(d.field_confidence).slice(0,12).map(([key,value])=>[clean(key,40),Math.max(0,Math.min(100,Number(value)||0))])):{},review_required:d.review_required===true,warnings:Array.isArray(d.warnings)?d.warnings.slice(0,8).map(x=>clean(x,140)):[]}];})): {},
   confirmations:{
    boleta:p.confirmations?.boleta===true,credfront:p.confirmations?.credfront===true,credback:p.confirmations?.credback===true,period:p.confirmations?.period===true,retired:p.confirmations?.retired===true,guardian:p.confirmations?.guardian===true
   }
