@@ -108,7 +108,7 @@ export default async function handler(req,res){
    const {data:session,error}=await db.from('jaguar_entrega_boletas_sessions').select('id,estado,expires_at,config_id,alumno_id,grupo_id,asesor_docente_id').eq('token_hash',hash(token)).maybeSingle();
    if(error)throw fail('No se pudo validar el enlace de captura.',503);
    if(!session||session.estado!=='active'||new Date(session.expires_at).getTime()<=Date.now())throw fail('El enlace venció o ya fue utilizado. Solicita un nuevo QR al asesor.',410);
-   const {data:config,error:ce}=await db.from('jaguar_entrega_boletas_config').select('requiere_boleta_previa,requiere_credencial_frente,requiere_credencial_reverso,requiere_identificacion_acompanante').eq('id',session.config_id).maybeSingle();
+   const {data:config,error:ce}=await db.from('jaguar_entrega_boletas_config').select('ciclo,requiere_boleta_previa,requiere_credencial_frente,requiere_credencial_reverso,requiere_identificacion_acompanante').eq('id',session.config_id).maybeSingle();
    if(ce||!config)throw fail('No se pudo consultar la configuración de documentos.',503);
    if(config.requiere_boleta_previa&&(!payload.photoState.boleta||!payload.boleta_nombre||!payload.confirmations.boleta||!payload.confirmations.retired))throw fail('Falta revisar la boleta anterior.',422);
    if(config.requiere_credencial_frente&&(!payload.photoState.credfront||!payload.credencial_nombre||!payload.confirmations.credfront))throw fail('Falta revisar el frente de la credencial.',422);
@@ -117,7 +117,7 @@ export default async function handler(req,res){
    if(studentError)throw fail('No se pudo comprobar el expediente del alumno.',503);
    if(!student||student.activo===false)throw fail('El alumno ya no pertenece al grupo de esta sesión.',409);
    const [advisorResult,groupResult]=await Promise.all([
-    db.from('jaguar_tutoria_asesores').select('docente_id').eq('ciclo',(await db.from('jaguar_entrega_boletas_config').select('ciclo').eq('id',session.config_id).single()).data?.ciclo||'').eq('grupo_id',session.grupo_id).maybeSingle(),
+    db.from('jaguar_tutoria_asesores').select('docente_id').eq('ciclo',config.ciclo).eq('grupo_id',session.grupo_id).maybeSingle(),
     db.from('jaguar_entrega_boletas_grupos').select('grupo_id').eq('config_id',session.config_id).eq('grupo_id',session.grupo_id).maybeSingle()
    ]);
    if(advisorResult.error||groupResult.error)throw fail('No se pudo revalidar la asignación del asesor.',503);
