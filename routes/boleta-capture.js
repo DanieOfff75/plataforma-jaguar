@@ -42,9 +42,9 @@ export default async function handler(req,res){
    const {data,error}=await db.from('jaguar_entrega_boletas_sessions').select('id,estado,capture_payload,expires_at,submitted_at,alumno_id,grupo_id').eq('id',id).eq('asesor_user_id',user.id).maybeSingle();
    if(error)throw fail('No se pudo consultar la sesión de captura.',503);
    if(!data)throw fail('Sesión no encontrada.',404);
-   if(data.estado==='active'&&new Date(data.expires_at).getTime()<=Date.now()){
-    await db.from('jaguar_entrega_boletas_sessions').update({estado:'expired'}).eq('id',id).eq('estado','active');
-    data.estado='expired';
+   if(['active','submitted'].includes(data.estado)&&new Date(data.expires_at).getTime()<=Date.now()){
+    await db.from('jaguar_entrega_boletas_sessions').update({estado:'expired',capture_payload:null}).eq('id',id).in('estado',['active','submitted']);
+    data.estado='expired';data.capture_payload=null;
    }
    res.setHeader('Cache-Control','no-store');
    return res.status(200).json({ok:true,data});
@@ -68,7 +68,7 @@ export default async function handler(req,res){
    if(ge||se||ae)throw fail('No se pudo validar la asignación de entrega.',503);
    if(!groupLink||!student)throw fail('El alumno no pertenece a un grupo habilitado en esta jornada.',403);
    if(Number(advisor?.docente_id)!==Number(teacher.id))throw fail('No eres el asesor asignado a este grupo.',403);
-   await db.from('jaguar_entrega_boletas_sessions').update({estado:'expired'}).eq('asesor_user_id',user.id).eq('alumno_id',studentId).eq('estado','active').lt('expires_at',new Date().toISOString());
+   await db.from('jaguar_entrega_boletas_sessions').update({estado:'expired',capture_payload:null}).eq('asesor_user_id',user.id).eq('alumno_id',studentId).in('estado',['active','submitted']).lt('expires_at',new Date().toISOString());
    const {data:existing,error:ee}=await db.from('jaguar_entrega_boletas_sessions').select('id,expires_at,estado').eq('asesor_user_id',user.id).eq('alumno_id',studentId).eq('estado','active').gt('expires_at',new Date().toISOString()).maybeSingle();
    if(ee)throw fail('No se pudo consultar una sesión anterior.',503);
    if(existing)await db.from('jaguar_entrega_boletas_sessions').update({estado:'cancelled'}).eq('id',existing.id).eq('estado','active');
