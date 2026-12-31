@@ -136,8 +136,9 @@ function showMobileWaiting(){
 }
 async function cancelMobileCapture(){
  if(mobileCaptureTimer)clearTimeout(mobileCaptureTimer);mobileCaptureTimer=null;
- const id=mobileCaptureSessionId;mobileCaptureSessionId=null;
+ const id=mobileCaptureSessionId;
  if(id)await mobileCaptureApi({action:'cancel',sessionId:id});
+ mobileCaptureSessionId=null;
  const box=$('jbMobileCaptureResult');if(box)box.innerHTML='<p class="text-sm text-rose-500">Sesión cerrada. El enlace anterior quedó invalidado.</p>';
  const review=$('jbDeliveryReview');if(review)review.hidden=true;
 }
