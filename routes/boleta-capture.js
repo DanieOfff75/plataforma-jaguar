@@ -30,15 +30,15 @@ function validPayload(raw){
 export default async function handler(req,res){
  try{
   if(req.method==='GET'&&req.query?.token){
-   const token=String(req.query.token||''),clientId=String(req.query.clientId||'');
-   if(!/^[a-f0-9]{64}$/i.test(token)||!/^[a-f0-9]{64}$/i.test(clientId))throw fail('Enlace de captura inválido. Abre nuevamente el QR desde el mismo teléfono.',403);
+   const token=String(req.query.token||''),clientId=String(req.query.clientId||''),hasClientId=/^[a-f0-9]{64}$/i.test(clientId);
+   if(!/^[a-f0-9]{64}$/i.test(token)||(clientId&&!hasClientId))throw fail('Enlace de captura inválido. Abre nuevamente el QR desde el mismo teléfono.',403);
    const db=getClients({headers:{}}).adminClient;
    const {data,error}=await db.from('jaguar_entrega_boletas_sessions').select('id,estado,expires_at,config_id,alumno_id,grupo_id,mobile_opened_at,capture_payload,alumnos(nombre_completo,matricula),grupos(clave),jaguar_entrega_boletas_config(requiere_boleta_previa,requiere_credencial_frente,requiere_credencial_reverso,requiere_identificacion_acompanante)').eq('token_hash',hash(token)).maybeSingle();
    if(error)throw fail('No se pudo validar el enlace de captura.',503);
    if(!data||data.estado!=='active'||new Date(data.expires_at).getTime()<=Date.now())throw fail('El enlace venció o ya fue utilizado. Solicita al asesor que genere un nuevo QR.',410);
-   const clientHash=hash(clientId);
+   const clientHash=hasClientId?hash(clientId):'legacy';
    if(data.mobile_opened_at){
-    if(data.capture_payload?._mobile_client_hash!==clientHash)throw fail('Este enlace ya está abierto en otro dispositivo o pestaña. Por seguridad, solo se permite un teléfono por sesión. Solicita al asesor que genere un enlace nuevo.',409);
+    if(!hasClientId||data.capture_payload?._mobile_client_hash!==clientHash)throw fail('Este enlace ya está abierto en otro dispositivo o pestaña. Por seguridad, solo se permite un teléfono por sesión. Solicita al asesor que genere un enlace nuevo.',409);
    }else{
     const openedAt=new Date().toISOString();
     const {data:claimed,error:openError}=await db.from('jaguar_entrega_boletas_sessions').update({mobile_opened_at:openedAt,capture_payload:{_mobile_client_hash:clientHash}}).eq('id',data.id).eq('estado','active').is('mobile_opened_at',null).gt('expires_at',openedAt).select('id').maybeSingle();
@@ -114,14 +114,14 @@ export default async function handler(req,res){
    return res.status(200).json({ok:true,data:{consumed:true}});
   }
   if(req.method==='POST'&&req.body?.action==='submit'){
-   const token=String(req.body.token||''),clientId=String(req.body.clientId||'');
-   if(!/^[a-f0-9]{64}$/i.test(token)||!/^[a-f0-9]{64}$/i.test(clientId))throw fail('Enlace de captura inválido.',403);
+   const token=String(req.body.token||''),clientId=String(req.body.clientId||''),hasClientId=/^[a-f0-9]{64}$/i.test(clientId);
+   if(!/^[a-f0-9]{64}$/i.test(token)||(clientId&&!hasClientId))throw fail('Enlace de captura inválido.',403);
    const payload=validPayload(req.body.payload);
    const db=getClients({headers:{}}).adminClient;
    const {data:session,error}=await db.from('jaguar_entrega_boletas_sessions').select('id,estado,expires_at,config_id,alumno_id,grupo_id,asesor_docente_id,mobile_opened_at,capture_payload').eq('token_hash',hash(token)).maybeSingle();
    if(error)throw fail('No se pudo validar el enlace de captura.',503);
    if(!session||session.estado!=='active'||new Date(session.expires_at).getTime()<=Date.now())throw fail('El enlace venció o ya fue utilizado. Solicita un nuevo QR al asesor.',410);
-   if(!session.mobile_opened_at||session.capture_payload?._mobile_client_hash!==hash(clientId))throw fail('Esta sesión móvil pertenece a otro dispositivo o pestaña. Solicita al asesor un enlace nuevo.',409);
+   if(!session.mobile_opened_at||session.capture_payload?._mobile_client_hash!==(hasClientId?hash(clientId):'legacy'))throw fail('Esta sesión móvil pertenece a otro dispositivo o pestaña. Solicita al asesor un enlace nuevo.',409);
    const {data:config,error:ce}=await db.from('jaguar_entrega_boletas_config').select('ciclo,requiere_boleta_previa,requiere_credencial_frente,requiere_credencial_reverso,requiere_identificacion_acompanante').eq('id',session.config_id).maybeSingle();
    if(ce||!config)throw fail('No se pudo consultar la configuración de documentos.',503);
    if(config.requiere_boleta_previa&&(!payload.photoState.boleta||!payload.boleta_nombre||!payload.confirmations.boleta||!payload.confirmations.retired))throw fail('Falta revisar la boleta anterior.',422);
