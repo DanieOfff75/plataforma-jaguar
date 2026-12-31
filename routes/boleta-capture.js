@@ -30,16 +30,17 @@ export default async function handler(req,res){
    const token=String(req.query.token||'');
    if(!/^[a-f0-9]{64}$/i.test(token))throw fail('Enlace de captura inválido.',403);
    const db=getClients({headers:{}}).adminClient;
-   const {data,error}=await db.from('jaguar_entrega_boletas_sessions').select('id,estado,expires_at,config_id,alumno_id,grupo_id,alumnos(nombre_completo,matricula),grupos(clave),jaguar_entrega_boletas_config(requiere_boleta_previa,requiere_credencial_frente,requiere_credencial_reverso)').eq('token_hash',hash(token)).maybeSingle();
+   const {data,error}=await db.from('jaguar_entrega_boletas_sessions').select('id,estado,expires_at,config_id,alumno_id,grupo_id,mobile_opened_at,alumnos(nombre_completo,matricula),grupos(clave),jaguar_entrega_boletas_config(requiere_boleta_previa,requiere_credencial_frente,requiere_credencial_reverso)').eq('token_hash',hash(token)).maybeSingle();
    if(error)throw fail('No se pudo validar el enlace de captura.',503);
    if(!data||data.estado!=='active'||new Date(data.expires_at).getTime()<=Date.now())throw fail('El enlace venció o ya fue utilizado. Solicita un nuevo QR al asesor.',410);
+   if(!data.mobile_opened_at){const openedAt=new Date().toISOString();const {error:openError}=await db.from('jaguar_entrega_boletas_sessions').update({mobile_opened_at:openedAt}).eq('id',data.id).eq('estado','active').is('mobile_opened_at',null);if(openError)throw fail('No se pudo registrar la conexión del teléfono.',503);data.mobile_opened_at=openedAt;}
    res.setHeader('Cache-Control','no-store');
    return res.status(200).json({ok:true,data:{expiresAt:data.expires_at,student:{name:data.alumnos?.nombre_completo||'',matricula:data.alumnos?.matricula||'',group:data.grupos?.clave||''},config:data.jaguar_entrega_boletas_config||{requiere_boleta_previa:true,requiere_credencial_frente:true,requiere_credencial_reverso:true}}});
   }
   if(req.method==='GET'&&req.query?.sessionId){
    const {user,adminClient:db}=await auth(req);
    const id=String(req.query.sessionId||'');
-   const {data,error}=await db.from('jaguar_entrega_boletas_sessions').select('id,estado,capture_payload,expires_at,submitted_at,alumno_id,grupo_id').eq('id',id).eq('asesor_user_id',user.id).maybeSingle();
+   const {data,error}=await db.from('jaguar_entrega_boletas_sessions').select('id,estado,capture_payload,expires_at,submitted_at,mobile_opened_at,alumno_id,grupo_id').eq('id',id).eq('asesor_user_id',user.id).maybeSingle();
    if(error)throw fail('No se pudo consultar la sesión de captura.',503);
    if(!data)throw fail('Sesión no encontrada.',404);
    if(['active','submitted'].includes(data.estado)&&new Date(data.expires_at).getTime()<=Date.now()){
@@ -72,7 +73,7 @@ export default async function handler(req,res){
    const {error:cancelError}=await db.from('jaguar_entrega_boletas_sessions').update({estado:'cancelled',capture_payload:null}).eq('asesor_user_id',user.id).eq('alumno_id',studentId).in('estado',['active','submitted']);
    if(cancelError)throw fail('No se pudo cerrar una sesión móvil anterior.',503);
    const token=crypto.randomBytes(32).toString('hex');
-   const {data:session,error}=await db.from('jaguar_entrega_boletas_sessions').insert({token_hash:hash(token),config_id:configId,alumno_id:studentId,grupo_id:groupId,asesor_user_id:user.id,asesor_docente_id:teacher.id,expires_at:new Date(Date.now()+10*60*1000).toISOString()}).select('id,expires_at').single();
+   const {data:session,error}=await db.from('jaguar_entrega_boletas_sessions').insert({token_hash:hash(token),config_id:configId,alumno_id:studentId,grupo_id:groupId,asesor_user_id:user.id,asesor_docente_id:teacher.id,expires_at:new Date(Date.now()+30*60*1000).toISOString()}).select('id,expires_at').single();
    if(error||!session)throw fail('No se pudo crear la sesión móvil.',503);
    const origin=String(process.env.PUBLIC_APP_URL||'https://plataforma-jaguar.vercel.app').replace(/\/$/,'');
    res.setHeader('Cache-Control','no-store');
