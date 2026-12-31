@@ -26,6 +26,16 @@ function validPayload(raw){
 }
 export default async function handler(req,res){
  try{
+  if(req.method==='GET'&&req.query?.token){
+   const token=String(req.query.token||'');
+   if(!/^[a-f0-9]{64}$/i.test(token))throw fail('Enlace de captura inválido.',403);
+   const db=getClients({headers:{}}).adminClient;
+   const {data,error}=await db.from('jaguar_entrega_boletas_sessions').select('id,estado,expires_at,config_id,alumno_id,grupo_id,alumnos(nombre_completo,matricula),grupos(clave)').eq('token_hash',hash(token)).maybeSingle();
+   if(error)throw fail('No se pudo validar el enlace de captura.',503);
+   if(!data||data.estado!=='active'||new Date(data.expires_at).getTime()<=Date.now())throw fail('El enlace venció o ya fue utilizado. Solicita un nuevo QR al asesor.',410);
+   res.setHeader('Cache-Control','no-store');
+   return res.status(200).json({ok:true,data:{expiresAt:data.expires_at,student:{name:data.alumnos?.nombre_completo||'',matricula:data.alumnos?.matricula||'',group:data.grupos?.clave||''}}});
+  }
   if(req.method==='GET'&&req.query?.sessionId){
    const {user,adminClient:db}=await auth(req);
    const id=String(req.query.sessionId||'');
