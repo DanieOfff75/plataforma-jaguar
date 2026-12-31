@@ -99,7 +99,8 @@ window.jaguarAuroraPaymentForm=function jaguarAuroraPaymentForm(){
  document.getElementById('ja_aurora_create')?.addEventListener('click',async()=>{
   const btn=document.getElementById('ja_aurora_create');btn.disabled=true;
   try{
-   const r=await jaguarAuroraFinanceAction('create',getCharge(),'',createdLink);
+   const previousIntent=document.getElementById('ja_aurora_intent')?.value.trim()||'';
+   const r=await jaguarAuroraFinanceAction('create',getCharge(),previousIntent,createdLink);
    createdLink=true;btn.textContent='Generar un nuevo enlace';
    const u=new URL(r.checkoutUrl);
    const expectedOrigin=new URL(r.checkoutOrigin||'https://banco-aurora.vercel.app');
