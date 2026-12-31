@@ -81,7 +81,7 @@ window.jaguarAuroraPaymentForm=function jaguarAuroraPaymentForm(){
  </div>`);
  const getCharge=()=>Number(document.getElementById('ja_aurora_charge')?.value||0);
  let createdLink=false;
- document.getElementById('ja_aurora_charge')?.addEventListener('change',()=>{createdLink=false;const b=document.getElementById('ja_aurora_create');if(b)b.textContent='Generar enlace de pago';});
+ document.getElementById('ja_aurora_charge')?.addEventListener('change',()=>{createdLink=false;const b=document.getElementById('ja_aurora_create');if(b)b.textContent='Generar enlace de pago';const i=document.getElementById('ja_aurora_intent');if(i)i.value='';const box=document.getElementById('ja_aurora_link');if(box){box.hidden=true;box.replaceChildren();}});
  const show=m=>{const el=document.getElementById('ja_aurora_result');if(el)el.textContent=m;};
  const showPayment=(message,paymentId,receiptReady)=>{
   show(message);
