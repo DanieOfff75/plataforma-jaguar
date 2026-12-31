@@ -30,11 +30,11 @@ export default async function handler(req,res){
    const token=String(req.query.token||'');
    if(!/^[a-f0-9]{64}$/i.test(token))throw fail('Enlace de captura inválido.',403);
    const db=getClients({headers:{}}).adminClient;
-   const {data,error}=await db.from('jaguar_entrega_boletas_sessions').select('id,estado,expires_at,config_id,alumno_id,grupo_id,alumnos(nombre_completo,matricula),grupos(clave)').eq('token_hash',hash(token)).maybeSingle();
+   const {data,error}=await db.from('jaguar_entrega_boletas_sessions').select('id,estado,expires_at,config_id,alumno_id,grupo_id,alumnos(nombre_completo,matricula),grupos(clave),jaguar_entrega_boletas_config(requiere_boleta_previa,requiere_credencial_frente,requiere_credencial_reverso)').eq('token_hash',hash(token)).maybeSingle();
    if(error)throw fail('No se pudo validar el enlace de captura.',503);
    if(!data||data.estado!=='active'||new Date(data.expires_at).getTime()<=Date.now())throw fail('El enlace venció o ya fue utilizado. Solicita un nuevo QR al asesor.',410);
    res.setHeader('Cache-Control','no-store');
-   return res.status(200).json({ok:true,data:{expiresAt:data.expires_at,student:{name:data.alumnos?.nombre_completo||'',matricula:data.alumnos?.matricula||'',group:data.grupos?.clave||''}}});
+   return res.status(200).json({ok:true,data:{expiresAt:data.expires_at,student:{name:data.alumnos?.nombre_completo||'',matricula:data.alumnos?.matricula||'',group:data.grupos?.clave||''},config:data.jaguar_entrega_boletas_config||{requiere_boleta_previa:true,requiere_credencial_frente:true,requiere_credencial_reverso:true}}});
   }
   if(req.method==='GET'&&req.query?.sessionId){
    const {user,adminClient:db}=await auth(req);
@@ -57,14 +57,16 @@ export default async function handler(req,res){
    const {data:teacher,error:te}=await db.from('docentes').select('id,activo,estado_profesional').eq('auth_user_id',user.id).maybeSingle();
    if(te)throw fail('No se pudo verificar el perfil docente.',503);
    if(!teacher||teacher.activo===false||teacher.estado_profesional==='inactivo')throw fail('Perfil docente inactivo.',403);
-   const [{data:config,error:ce},{data:groupLink,error:ge},{data:student,error:se},{data:advisor,error:ae}]=await Promise.all([
-    db.from('jaguar_entrega_boletas_config').select('id,ciclo,estado').eq('id',configId).eq('estado','abierta').maybeSingle(),
+   const {data:config,error:ce}=await db.from('jaguar_entrega_boletas_config').select('id,ciclo,estado').eq('id',configId).eq('estado','abierta').maybeSingle();
+   if(ce)throw fail('No se pudo validar la jornada.',503);
+   if(!config)throw fail('La jornada de entrega no está abierta.',409);
+   const [{data:groupLink,error:ge},{data:student,error:se},{data:advisor,error:ae}]=await Promise.all([
     db.from('jaguar_entrega_boletas_grupos').select('grupo_id').eq('config_id',configId).eq('grupo_id',groupId).maybeSingle(),
     db.from('alumnos').select('id,grupo_id').eq('id',studentId).eq('grupo_id',groupId).maybeSingle(),
-    db.from('jaguar_tutoria_asesores').select('docente_id').eq('grupo_id',groupId).maybeSingle()
+    db.from('jaguar_tutoria_asesores').select('docente_id').eq('ciclo',config.ciclo).eq('grupo_id',groupId).maybeSingle()
    ]);
-   if(ce||ge||se||ae)throw fail('No se pudo validar la asignación de entrega.',503);
-   if(!config||!groupLink||!student)throw fail('El alumno no pertenece a un grupo habilitado en esta jornada.',403);
+   if(ge||se||ae)throw fail('No se pudo validar la asignación de entrega.',503);
+   if(!groupLink||!student)throw fail('El alumno no pertenece a un grupo habilitado en esta jornada.',403);
    if(Number(advisor?.docente_id)!==Number(teacher.id))throw fail('No eres el asesor asignado a este grupo.',403);
    const {data:existing,error:ee}=await db.from('jaguar_entrega_boletas_sessions').select('id,expires_at,estado').eq('asesor_user_id',user.id).eq('alumno_id',studentId).eq('estado','active').gt('expires_at',new Date().toISOString()).maybeSingle();
    if(ee)throw fail('No se pudo consultar una sesión anterior.',503);
@@ -86,7 +88,7 @@ export default async function handler(req,res){
    if(!session||session.estado!=='active'||new Date(session.expires_at).getTime()<=Date.now())throw fail('El enlace venció o ya fue utilizado. Solicita un nuevo QR al asesor.',410);
    const {data:config,error:ce}=await db.from('jaguar_entrega_boletas_config').select('requiere_boleta_previa,requiere_credencial_frente,requiere_credencial_reverso').eq('id',session.config_id).maybeSingle();
    if(ce||!config)throw fail('No se pudo consultar la configuración de documentos.',503);
-   if(config.requiere_boleta_previa&&(!payload.photoState.boleta||!payload.boleta_nombre||!payload.confirmations.boleta))throw fail('Falta revisar la boleta anterior.',422);
+   if(config.requiere_boleta_previa&&(!payload.photoState.boleta||!payload.boleta_nombre||!payload.confirmations.boleta||!payload.confirmations.retired))throw fail('Falta revisar la boleta anterior.',422);
    if(config.requiere_credencial_frente&&(!payload.photoState.credfront||!payload.credencial_nombre||!payload.confirmations.credfront))throw fail('Falta revisar el frente de la credencial.',422);
    if(config.requiere_credencial_reverso&&(!payload.photoState.credback||!payload.confirmations.credback))throw fail('Falta revisar el reverso de la credencial.',422);
    const {data:updated,error:ue}=await db.from('jaguar_entrega_boletas_sessions').update({estado:'submitted',capture_payload:payload,submitted_at:new Date().toISOString()}).eq('id',session.id).eq('estado','active').gt('expires_at',new Date().toISOString()).select('id').maybeSingle();
