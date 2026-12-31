@@ -1,0 +1,99 @@
+import crypto from 'node:crypto';
+import {requireRoles} from '../lib/_admin.js';
+const fail=(message,status=400)=>Object.assign(new Error(message),{status});
+const hash=value=>crypto.createHash('sha256').update(String(value)).digest('hex');
+const clean=(value,max=180)=>String(value??'').trim().replace(/[\u0000-\u001f]/g,' ').slice(0,max);
+async function auth(req,roles=['docente']){
+ const result=await requireRoles(req,roles);
+ if(!result?.user?.id||!result?.profile?.activo||!result?.adminClient)throw fail('Sesión no autorizada.',403);
+ return result;
+}
+function validPayload(raw){
+ const p=raw&&typeof raw==='object'?raw:{};
+ const out={
+  boleta_folio:clean(p.boleta_folio,100),boleta_matricula:clean(p.boleta_matricula,40),boleta_nombre:clean(p.boleta_nombre,180),
+  credencial_matricula:clean(p.credencial_matricula,40),credencial_nombre:clean(p.credencial_nombre,180),
+  credencial_codigo_matricula:clean(p.credencial_codigo_matricula,40),credencial_folio:clean(p.credencial_folio,100),
+  acompanante_nombre:clean(p.acompanante_nombre,180),acompanante_parentesco:clean(p.acompanante_parentesco,80),acompanante_documento_tipo:clean(p.acompanante_documento_tipo,80),
+  acompanante_presente:p.acompanante_presente===true,photoState:{
+   boleta:p.photoState?.boleta===true,credfront:p.photoState?.credfront===true,credback:p.photoState?.credback===true,guardian:p.photoState?.guardian===true
+  },
+  confirmations:{
+   boleta:p.confirmations?.boleta===true,credfront:p.confirmations?.credfront===true,credback:p.confirmations?.credback===true,period:p.confirmations?.period===true,retired:p.confirmations?.retired===true,guardian:p.confirmations?.guardian===true
+  }
+ };
+ return out;
+}
+export default async function handler(req,res){
+ try{
+  if(req.method==='GET'&&req.query?.sessionId){
+   const {user,adminClient:db}=await auth(req);
+   const id=String(req.query.sessionId||'');
+   const {data,error}=await db.from('jaguar_entrega_boletas_sessions').select('id,estado,capture_payload,expires_at,submitted_at,alumno_id,grupo_id').eq('id',id).eq('asesor_user_id',user.id).maybeSingle();
+   if(error)throw fail('No se pudo consultar la sesión de captura.',503);
+   if(!data)throw fail('Sesión no encontrada.',404);
+   if(data.estado==='active'&&new Date(data.expires_at).getTime()<=Date.now()){
+    await db.from('jaguar_entrega_boletas_sessions').update({estado:'expired'}).eq('id',id).eq('estado','active');
+    data.estado='expired';
+   }
+   res.setHeader('Cache-Control','no-store');
+   return res.status(200).json({ok:true,data});
+  }
+  if(req.method==='POST'&&req.body?.action==='create'){
+   const {user,profile,adminClient:db}=await auth(req);
+   if(profile.rol!=='docente')throw fail('Solo el asesor asignado puede iniciar una captura móvil.',403);
+   const configId=Number(req.body.config_id||0),groupId=Number(req.body.grupo_id||0),studentId=Number(req.body.alumno_id||0);
+   if(!configId||!groupId||!studentId)throw fail('Selecciona grupo y alumno.',400);
+   const {data:teacher,error:te}=await db.from('docentes').select('id,activo,estado_profesional').eq('auth_user_id',user.id).maybeSingle();
+   if(te)throw fail('No se pudo verificar el perfil docente.',503);
+   if(!teacher||teacher.activo===false||teacher.estado_profesional==='inactivo')throw fail('Perfil docente inactivo.',403);
+   const [{data:config,error:ce},{data:groupLink,error:ge},{data:student,error:se},{data:advisor,error:ae}]=await Promise.all([
+    db.from('jaguar_entrega_boletas_config').select('id,ciclo,estado').eq('id',configId).eq('estado','abierta').maybeSingle(),
+    db.from('jaguar_entrega_boletas_grupos').select('grupo_id').eq('config_id',configId).eq('grupo_id',groupId).maybeSingle(),
+    db.from('alumnos').select('id,grupo_id').eq('id',studentId).eq('grupo_id',groupId).maybeSingle(),
+    db.from('jaguar_tutoria_asesores').select('docente_id').eq('grupo_id',groupId).maybeSingle()
+   ]);
+   if(ce||ge||se||ae)throw fail('No se pudo validar la asignación de entrega.',503);
+   if(!config||!groupLink||!student)throw fail('El alumno no pertenece a un grupo habilitado en esta jornada.',403);
+   if(Number(advisor?.docente_id)!==Number(teacher.id))throw fail('No eres el asesor asignado a este grupo.',403);
+   const {data:existing,error:ee}=await db.from('jaguar_entrega_boletas_sessions').select('id,expires_at,estado').eq('asesor_user_id',user.id).eq('alumno_id',studentId).eq('estado','active').gt('expires_at',new Date().toISOString()).maybeSingle();
+   if(ee)throw fail('No se pudo consultar una sesión anterior.',503);
+   if(existing)await db.from('jaguar_entrega_boletas_sessions').update({estado:'cancelled'}).eq('id',existing.id).eq('estado','active');
+   const token=crypto.randomBytes(32).toString('hex');
+   const {data:session,error}=await db.from('jaguar_entrega_boletas_sessions').insert({token_hash:hash(token),config_id:configId,alumno_id:studentId,grupo_id:groupId,asesor_user_id:user.id,asesor_docente_id:teacher.id,expires_at:new Date(Date.now()+10*60*1000).toISOString()}).select('id,expires_at').single();
+   if(error||!session)throw fail('No se pudo crear la sesión móvil.',503);
+   const origin=String(process.env.PUBLIC_APP_URL||'https://plataforma-jaguar.vercel.app').replace(/\/$/,'');
+   res.setHeader('Cache-Control','no-store');
+   return res.status(201).json({ok:true,data:{sessionId:session.id,expiresAt:session.expires_at,mobileUrl:origin+'/boleta-capture.html?token='+token}});
+  }
+  if(req.method==='POST'&&req.body?.action==='submit'){
+   const token=String(req.body.token||'');
+   if(!/^[a-f0-9]{64}$/i.test(token))throw fail('Enlace de captura inválido.',403);
+   const payload=validPayload(req.body.payload);
+   const {data:session,error}=await (await authForPublic()).from('jaguar_entrega_boletas_sessions').select('id,estado,expires_at,config_id').eq('token_hash',hash(token)).maybeSingle();
+   if(error)throw fail('No se pudo validar el enlace de captura.',503);
+   if(!session||session.estado!=='active'||new Date(session.expires_at).getTime()<=Date.now())throw fail('El enlace venció o ya fue utilizado. Solicita un nuevo QR al asesor.',410);
+   const db=await authForPublic();
+   const {data:config,error:ce}=await db.from('jaguar_entrega_boletas_config').select('requiere_boleta_previa,requiere_credencial_frente,requiere_credencial_reverso').eq('id',session.config_id).maybeSingle();
+   if(ce||!config)throw fail('No se pudo consultar la configuración de documentos.',503);
+   if(config.requiere_boleta_previa&&(!payload.photoState.boleta||!payload.boleta_nombre||!payload.confirmations.boleta))throw fail('Falta revisar la boleta anterior.',422);
+   if(config.requiere_credencial_frente&&(!payload.photoState.credfront||!payload.credencial_nombre||!payload.confirmations.credfront))throw fail('Falta revisar el frente de la credencial.',422);
+   if(config.requiere_credencial_reverso&&(!payload.photoState.credback||!payload.confirmations.credback))throw fail('Falta revisar el reverso de la credencial.',422);
+   const {data:updated,error:ue}=await db.from('jaguar_entrega_boletas_sessions').update({estado:'submitted',capture_payload:payload,submitted_at:new Date().toISOString()}).eq('id',session.id).eq('estado','active').gt('expires_at',new Date().toISOString()).select('id').maybeSingle();
+   if(ue||!updated)throw fail('La sesión ya expiró o fue utilizada. Solicita otro QR.',410);
+   return res.status(200).json({ok:true,data:{submitted:true}});
+  }
+  return res.status(405).json({ok:false,error:'Método no disponible.'});
+ }catch(e){
+  const status=e.status||500;
+  if(status>=500)console.error('Jaguar mobile boleta capture:',e.message);
+  return res.status(status).json({ok:false,error:status===500?'No se pudo completar la captura móvil.':e.message});
+ }
+}
+async function authForPublic(){
+ const {requireRoles}=await import('../lib/_admin.js');
+ const fake={headers:{authorization:'Bearer '+String(process.env.JAGUAR_CAPTURE_SERVICE_TOKEN||'')}};
+ if(!process.env.JAGUAR_CAPTURE_SERVICE_TOKEN)throw fail('Servicio de captura no configurado.',503);
+ const result=await requireRoles(fake,['control_escolar']);
+ return result.adminClient;
+}
