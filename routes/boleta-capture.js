@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import {requireRoles} from '../lib/_admin.js';
+import {getClients,requireRoles} from '../lib/_admin.js';
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const hash=value=>crypto.createHash('sha256').update(String(value)).digest('hex');
 const clean=(value,max=180)=>String(value??'').trim().replace(/[\u0000-\u001f]/g,' ').slice(0,max);
@@ -70,10 +70,10 @@ export default async function handler(req,res){
    const token=String(req.body.token||'');
    if(!/^[a-f0-9]{64}$/i.test(token))throw fail('Enlace de captura inválido.',403);
    const payload=validPayload(req.body.payload);
-   const {data:session,error}=await (await authForPublic()).from('jaguar_entrega_boletas_sessions').select('id,estado,expires_at,config_id').eq('token_hash',hash(token)).maybeSingle();
+   const db=getClients({headers:{}}).adminClient;
+   const {data:session,error}=await db.from('jaguar_entrega_boletas_sessions').select('id,estado,expires_at,config_id').eq('token_hash',hash(token)).maybeSingle();
    if(error)throw fail('No se pudo validar el enlace de captura.',503);
    if(!session||session.estado!=='active'||new Date(session.expires_at).getTime()<=Date.now())throw fail('El enlace venció o ya fue utilizado. Solicita un nuevo QR al asesor.',410);
-   const db=await authForPublic();
    const {data:config,error:ce}=await db.from('jaguar_entrega_boletas_config').select('requiere_boleta_previa,requiere_credencial_frente,requiere_credencial_reverso').eq('id',session.config_id).maybeSingle();
    if(ce||!config)throw fail('No se pudo consultar la configuración de documentos.',503);
    if(config.requiere_boleta_previa&&(!payload.photoState.boleta||!payload.boleta_nombre||!payload.confirmations.boleta))throw fail('Falta revisar la boleta anterior.',422);
@@ -89,11 +89,4 @@ export default async function handler(req,res){
   if(status>=500)console.error('Jaguar mobile boleta capture:',e.message);
   return res.status(status).json({ok:false,error:status===500?'No se pudo completar la captura móvil.':e.message});
  }
-}
-async function authForPublic(){
- const {requireRoles}=await import('../lib/_admin.js');
- const fake={headers:{authorization:'Bearer '+String(process.env.JAGUAR_CAPTURE_SERVICE_TOKEN||'')}};
- if(!process.env.JAGUAR_CAPTURE_SERVICE_TOKEN)throw fail('Servicio de captura no configurado.',503);
- const result=await requireRoles(fake,['control_escolar']);
- return result.adminClient;
 }
