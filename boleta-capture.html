@@ -15,7 +15,7 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}.check{di
 .camera-stage{position:relative;width:100%;max-width:720px;margin:auto;aspect-ratio:3/4;background:#000;border-radius:18px;overflow:hidden}
 .camera-stage video{width:100%;height:100%;object-fit:cover}
 .camera-frame{position:absolute;left:5%;right:5%;top:28%;height:44%;border:3px solid #4ee3c2;border-radius:12px;box-shadow:0 0 0 999px #00101b66;pointer-events:none}
-.camera-frame:after{content:'Alinea el documento completo dentro del rectángulo';position:absolute;top:calc(100% + 13px);left:0;right:0;text-align:center;font-size:12px;text-shadow:0 2px 5px #000}
+.camera-layer.portrait-document .camera-frame{left:22%;right:22%;top:7%;height:86%}.camera-frame:after{content:'Alinea el documento completo dentro del rectángulo';position:absolute;top:calc(100% + 13px);left:0;right:0;text-align:center;font-size:12px;text-shadow:0 2px 5px #000}
 .camera-controls{display:flex;gap:10px;max-width:720px;width:100%;margin:18px auto 0}
 .camera-controls button{flex:1;padding:15px;border:0;border-radius:12px;font-weight:800;background:#087e83;color:white}
 .camera-controls button.secondary{background:#35475a}
@@ -69,14 +69,14 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}.check{di
  function closeCamera(){if(cameraStream)cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null;$('cameraLayer')?.remove();}
  async function openCamera(id){
   cameraTarget=id;
-  const layer=document.createElement('div');layer.id='cameraLayer';layer.className='camera-layer';
+  const layer=document.createElement('div');layer.id='cameraLayer';layer.className='camera-layer'+(id==='boleta'?' portrait-document':'');
   layer.innerHTML='<p class="camera-help"><b>Captura guiada · '+({boleta:'Boleta anterior',credfront:'Credencial · frente',credback:'Credencial · reverso',guardian:'Identificación del tutor'}[id])+'</b><br>Coloca el documento completo, sin dedos ni reflejos, dentro del marco. Mantén el teléfono estable.</p><div class="camera-stage"><video id="cameraVideo" autoplay playsinline muted></video><div class="camera-frame"></div></div><div class="camera-controls"><button type="button" class="secondary" id="cameraCancel">Cancelar</button><button type="button" id="cameraShot">Tomar fotografía</button></div>';
   document.body.append(layer);$('cameraCancel').onclick=closeCamera;
   try{cameraStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});$('cameraVideo').srcObject=cameraStream;}
   catch(e){closeCamera();$('message').hidden=false;$('message').textContent='No se pudo abrir la cámara. Revisa el permiso del navegador o utiliza el selector de archivo.';$('message').classList.add('error');}
   $('cameraShot')?.addEventListener('click',()=>{
    const video=$('cameraVideo');if(!video?.videoWidth)return;
-   const ratio=1.58,sourceRatio=video.videoWidth/video.videoHeight;
+   const ratio=cameraTarget==='boleta'?0.72:1.58,sourceRatio=video.videoWidth/video.videoHeight;
    let sw=video.videoWidth,sh=video.videoHeight,sx=0,sy=0;
    if(sourceRatio>ratio){sw=sh*ratio;sx=(video.videoWidth-sw)/2;}else{sh=sw/ratio;sy=(video.videoHeight-sh)/2;}
    const canvas=document.createElement('canvas');canvas.width=1600;canvas.height=Math.round(1600/ratio);
