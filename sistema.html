@@ -5600,6 +5600,22 @@ titles.entrega_boletas='Entrega de boletas';
 <script src="/assets/jaguar-boleta-entregas.js"></script>
 <script defer src="/assets/aurora-payments.js"></script>
 <script defer src="/assets/aurora-cash-transfer.js"></script>
+
+<style>
+/* Jaguar transaction / delivery result motion */
+#modal .j-result-mark{width:92px;height:92px;flex:0 0 92px;border-radius:50%;display:grid;place-items:center;margin:0 auto 18px;background:#0d9b6b1c;border:4px solid #19b879;color:#19b879;box-shadow:0 0 0 0 #19b87944;animation:jResultPop .55s cubic-bezier(.2,.85,.2,1) both,jResultGlow 2.2s ease-out .6s infinite}
+#modal .j-result-mark svg{width:58px;height:58px;fill:none;stroke:currentColor;stroke-width:8;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:110;stroke-dashoffset:110;animation:jResultDraw .55s ease-out .4s forwards}
+#modal .j-result-heading{text-align:center!important;font-size:clamp(24px,4vw,34px)!important}
+#modal .j-result-copy{text-align:center;max-width:620px;margin:0 auto;color:var(--j-muted)}
+@keyframes jResultPop{from{opacity:0;transform:scale(.55)}to{opacity:1;transform:scale(1)}}@keyframes jResultGlow{50%{box-shadow:0 0 0 12px #19b87900}}@keyframes jResultDraw{to{stroke-dashoffset:0}}
+@media(prefers-reduced-motion:reduce){#modal .j-result-mark,#modal .j-result-mark svg{animation:none;stroke-dashoffset:0}}
+</style>
+<script>
+(()=>{const root=document.getElementById('modal'),head=document.getElementById('mt'),body=document.getElementById('mb');if(!root||!head||!body)return;let last='';
+const apply=()=>{const text=((head.textContent||'')+' '+(body.textContent||'')).toLowerCase();const isDelivery=/acuse generado|entrega registrada|entrega de boleta registrada/.test(text)&&/folio|entrega/.test(text);if(!isDelivery||text===last)return;last=text;const panel=root.querySelector('.glass');if(!panel)return;panel.classList.add('j-result-panel');let mark=panel.querySelector('.j-result-mark');if(!mark){mark=document.createElement('div');mark.className='j-result-mark';mark.setAttribute('aria-hidden','true');mark.innerHTML='<svg viewBox="0 0 100 100"><path d="M22 52 L42 72 L79 30"/></svg>';const title=panel.querySelector('#mt');title?.insertAdjacentElement('beforebegin',mark);}head.classList.add('j-result-heading');body.classList.add('j-result-copy');};
+new MutationObserver(apply).observe(root,{subtree:true,childList:true,characterData:true});apply();
+})();
+</script>
 </body>
 </html>
 
