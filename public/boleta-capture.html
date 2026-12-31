@@ -40,7 +40,7 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}.check{di
 (()=>{
  const $=id=>document.getElementById(id),params=new URLSearchParams(location.search),token=params.get('token')||'';
  const state={boleta:false,credfront:false,credback:false,guardian:false};
- let worker=null,config={requiere_boleta_previa:true,requiere_credencial_frente:true,requiere_credencial_reverso:true};
+ let worker=null,config={requiere_boleta_previa:true,requiere_credencial_frente:true,requiere_credencial_reverso:true,requiere_identificacion_acompanante:false};
  const api=async(method,body)=>{const r=await fetch('/api/boleta-capture'+(method==='GET'?'?token='+encodeURIComponent(token):''),{method,headers:body?{'Content-Type':'application/json'}:{},cache:'no-store',...(body?{body:JSON.stringify(body)}:{})});const d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw Error(d.error||'No se pudo validar el enlace.');return d.data;};
  const clean=s=>String(s||'').trim();
  const documentAnalysis={};
@@ -90,6 +90,7 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}.check{di
   if((config.requiere_boleta_previa&&!state.boleta)||(config.requiere_credencial_frente&&!state.credfront)||(config.requiere_credencial_reverso&&!state.credback)){throw Error('Captura todos los documentos requeridos por esta jornada.');}
   if((config.requiere_boleta_previa&&!$('boletaNombre').value.trim())||(config.requiere_credencial_frente&&!$('credNombre').value.trim()))throw Error('Completa los nombres que aparecen en los documentos.');
   if((config.requiere_boleta_previa&&(!$('boletaConfirmed').checked||!$('retired').checked))||(config.requiere_credencial_frente&&!$('credFrontConfirmed').checked)||(config.requiere_credencial_reverso&&!$('credBackConfirmed').checked))throw Error('Confirma que revisaste y recibiste los documentos físicos.');
+  if(config.requiere_identificacion_acompanante&&!$('guardianPresent').checked)throw Error('Esta jornada requiere que acuda el padre, madre o tutor con identificación.');
   if($('guardianPresent').checked&&(!$('guardianName').value.trim()||!$('guardianRelation').value.trim()||!$('guardianType').value.trim()||!$('guardianConfirmed').checked||!state.guardian))throw Error('Completa la identificación del acompañante.');
   const payload={boleta_folio:clean($('boletaFolio').value),boleta_matricula:clean($('boletaMatricula').value),boleta_nombre:clean($('boletaNombre').value),credencial_matricula:clean($('credMatricula').value),credencial_nombre:clean($('credNombre').value),credencial_codigo_matricula:clean($('credBackMatricula').value),credencial_folio:clean($('credFolio').value),acompanante_presente:$('guardianPresent').checked,acompanante_nombre:clean($('guardianName').value),acompanante_parentesco:clean($('guardianRelation').value),acompanante_documento_tipo:clean($('guardianType').value),photoState:state,documentAnalysis,confirmations:{boleta:$('boletaConfirmed').checked,retired:$('retired').checked,credfront:$('credFrontConfirmed').checked,credback:$('credBackConfirmed').checked,guardian:$('guardianConfirmed').checked}};
   await api('POST',{action:'submit',token,payload});$('capture').hidden=true;$('done').hidden=false;
