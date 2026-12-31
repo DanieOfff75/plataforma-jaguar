@@ -133,10 +133,8 @@ export default async function auroraBanking(req,res){
       note:receiptReady?'Abono acreditado y comprobante archivado.':'Abono acreditado; el comprobante está pendiente de generación y se podrá recuperar desde el historial.'});
   }
   if(action==='create'){
-   const newLink=req.body?.newLink===true;
-   const externalChargeRef=newLink?record.externalChargeRef+'-R'+crypto.randomBytes(4).toString('hex').toUpperCase():record.externalChargeRef;
    const p=await bankRequest('/api/merchant/intents','POST',{
-    externalChargeRef,amount:money(record.due)
+    externalChargeRef:record.externalChargeRef,amount:money(record.due)
    });
    const configuredOrigin=bankOrigin();
    const returnedOrigin=resolveAuroraBankOrigin(p.checkoutOrigin||configuredOrigin);
@@ -148,28 +146,7 @@ export default async function auroraBanking(req,res){
    const id=req.body?.intentId;
    if(!validUuid(id))throw BAD(400,'Solicitud de pago inválida.');
    const p=await bankRequest('/api/merchant/intents/'+encodeURIComponent(id));
-   const validChargeRef=typeof p.externalChargeRef==='string'&&(p.externalChargeRef===record.externalChargeRef||new RegExp('^'+record.externalChargeRef.replace(/[.*+?^${}()|[\\]\\\\]/g,'\\\\   if(p.externalChargeRef!==record.externalChargeRef||cents(p.amount)!==record.due)
-    throw BAD(409,'La referencia o el importe no coinciden con el saldo pendiente.');')+'-R[A-F0-9]{8}
-   if(action==='status')return res.status(200).json({ok:true,status:p.state,amount:p.amount,reference:p.state==='authorized'?p.reference:null});
-   if(p.state!=='authorized'||!/^AU-[0-9a-f]{32}$/i.test(String(p.reference||'')))throw BAD(409,'Banco Aurora todavía no ha confirmado el pago.');
-   const {data:credited,error:dbErr}=await adminClient.rpc('jaguar_aurora_acreditar_pago_verificado',{
-     p_intent:p.id,p_cargo:cargoId,p_ref:p.reference,p_amount:p.amount,p_actor:user.id,p_method:'tarjeta'});
-   if(dbErr)throw BAD(409,'Aurora recibió el pago, pero Jaguar requiere conciliarlo: '+dbErr.message);
-   let receiptReady=false;
-   try{await ensureFinancePaymentReceipt(adminClient,user,credited?.pago_id,req);receiptReady=true;}
-   catch(e){console.error('Jaguar Aurora receipt generation:',e.code||e.name||'error');}
-   return res.status(200).json({ok:true,verified:true,receiptReady,ticketPending:!receiptReady,
-     reference:p.reference,amount:p.amount,paymentId:credited?.pago_id,
-     note:receiptReady?'Cargo liquidado y comprobante archivado.':'Cargo liquidado; el comprobante está pendiente de generación y se podrá recuperar desde el historial.'});
-  }
-  throw BAD(400,'Operación desconocida.');
- }catch(error){
-  if(!error.status)console.error('Aurora bridge error:',error.code||error.name||'unexpected');
-  return res.status(error.status||500).json({ok:false,error:error.status?error.message:'No se pudo completar la consulta financiera.'});
- }
-}
-).test(p.externalChargeRef));
-   if(!validChargeRef||cents(p.amount)!==record.due)
+   if(p.externalChargeRef!==record.externalChargeRef||cents(p.amount)!==record.due)
     throw BAD(409,'La referencia o el importe no coinciden con el saldo pendiente.');
    if(action==='status')return res.status(200).json({ok:true,status:p.state,amount:p.amount,reference:p.state==='authorized'?p.reference:null});
    if(p.state!=='authorized'||!/^AU-[0-9a-f]{32}$/i.test(String(p.reference||'')))throw BAD(409,'Banco Aurora todavía no ha confirmado el pago.');
