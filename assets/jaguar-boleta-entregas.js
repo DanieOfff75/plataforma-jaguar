@@ -92,6 +92,21 @@ document.body.insertAdjacentHTML('beforeend',modal);
   const root=$('jbDeliveryModal');
   root.querySelectorAll('[data-ocr]').forEach(input=>input.addEventListener('change',()=>processPhoto(input,student)));
   $('jbConfirmDelivery').addEventListener('click',()=>submitDelivery(student,groupId));
+  $('jbMobileCancel')?.addEventListener('click',async()=>{
+    const button=$('jbMobileCancel');if(button?.disabled)return;
+    if(!confirm('Se invalidará el enlace actual y el teléfono ya no podrá continuar. ¿Deseas cerrar la sesión?'))return;
+    if(button)button.disabled=true;
+    try{await cancelMobileCapture();notify('Sesión cerrada y enlace invalidado.');}
+    catch(e){notify(e.message);}
+    finally{if(button)button.disabled=false;}
+  });
+  $('jbMobileReset')?.addEventListener('click',async()=>{
+    const button=$('jbMobileReset');if(button?.disabled)return;
+    if(button)button.disabled=true;
+    try{await resetMobileCapture(student,groupId);notify('Se generó un nuevo enlace temporal.');}
+    catch(e){notify(e.message);}
+    finally{if(button)button.disabled=false;}
+  });
   startMobileCapture(student,groupId);
 }
 
@@ -121,8 +136,12 @@ function showMobileWaiting(){
 }
 async function cancelMobileCapture(){
  if(mobileCaptureTimer)clearTimeout(mobileCaptureTimer);mobileCaptureTimer=null;
- const id=mobileCaptureSessionId;mobileCaptureSessionId=null;
- if(id){try{await mobileCaptureApi({action:'cancel',sessionId:id});}catch(e){notify(e.message);}}
+ const id=mobileCaptureSessionId;
+ if(id){
+  const result=await mobileCaptureApi({action:'cancel',sessionId:id});
+  if(result?.cancelled===false)throw Error('La sesión ya no estaba activa; genera un enlace nuevo.');
+  mobileCaptureSessionId=null;
+ }
  const box=$('jbMobileCaptureResult');if(box)box.innerHTML='<p class="text-sm text-rose-500">Sesión cerrada. El enlace anterior quedó invalidado.</p>';
  const review=$('jbDeliveryReview');if(review)review.hidden=true;
 }
