@@ -78,6 +78,14 @@ export default async function handler(req,res){
    res.setHeader('Cache-Control','no-store');
    return res.status(201).json({ok:true,data:{sessionId:session.id,expiresAt:session.expires_at,mobileUrl:origin+'/boleta-capture.html?token='+token}});
   }
+  if(req.method==='POST'&&req.body?.action==='cancel'){
+   const {user,adminClient:db}=await auth(req);
+   const id=String(req.body.sessionId||'');
+   if(!/^[0-9a-f-]{36}$/i.test(id))throw fail('Sesión de captura inválida.',400);
+   const {data,error}=await db.from('jaguar_entrega_boletas_sessions').update({estado:'cancelled',capture_payload:null}).eq('id',id).eq('asesor_user_id',user.id).in('estado',['active','submitted']).select('id').maybeSingle();
+   if(error)throw fail('No se pudo cancelar la sesión de captura.',503);
+   return res.status(200).json({ok:true,data:{cancelled:!!data}});
+  }
   if(req.method==='POST'&&req.body?.action==='consume'){
    const {user,adminClient:db}=await auth(req);
    const id=String(req.body.sessionId||'');
