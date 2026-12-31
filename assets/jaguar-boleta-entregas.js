@@ -149,12 +149,14 @@ async function pollMobileCapture(sessionId,student){
    $('jbGuardianChecked').checked=p.confirmations?.guardian===true;
    photoState={...photoState,...p.photoState};
    const expected=normalizeDeliveryText(student.matricula),observed=[p.boleta_matricula,p.credencial_matricula,p.credencial_codigo_matricula].map(normalizeDeliveryText).filter(Boolean);
-   const mismatch=observed.length===0||observed.some(v=>v!==expected);
    const nameExpected=normalizeDeliveryText(student.nombre_completo),nameObserved=[p.boleta_nombre,p.credencial_nombre].map(normalizeDeliveryText).filter(Boolean);
    const nameMismatch=nameObserved.length===0||nameObserved.some(v=>!v.includes(nameExpected)&&!nameExpected.includes(v));
+   const analyses=Object.entries(p.documentAnalysis||{}).filter(([,v])=>v);
+   const analysisWarnings=analyses.flatMap(([kind,v])=>(v.warnings||[]).map(w=>kind+': '+w));
+   const lowConfidence=analyses.some(([,v])=>v.review_required||Object.values(v.field_confidence||{}).some(n=>Number(n)<70));
    const status=$('jbMobileStatus');
-   if(mismatch||nameMismatch){status.innerHTML='<div class="rounded-xl border border-amber-400/50 bg-amber-500/10 p-3"><b class="text-amber-600">! Captura recibida; requiere revisión</b><p class="text-xs mt-1">Se detectó una posible diferencia entre matrícula o nombre. Compara los documentos físicos antes de confirmar.</p></div>';}
-   else{status.innerHTML='<div class="rounded-xl border border-emerald-400/50 bg-emerald-500/10 p-3"><b class="text-emerald-600">✓ Datos recibidos correctamente</b><p class="text-xs mt-1">Los campos se trasladaron al formulario. Revisa los documentos y confirma la entrega desde esta computadora.</p></div>';}
+   if(mismatch||nameMismatch||lowConfidence||analysisWarnings.length){status.innerHTML='<div class="rounded-xl border border-amber-400/50 bg-amber-500/10 p-3"><b class="text-amber-600">! Captura recibida; requiere revisión del asesor</b><p class="text-xs mt-1">'+(mismatch?'La matrícula no coincide con la del alumno. ':'')+(nameMismatch?'El nombre requiere comparación. ':'')+(lowConfidence?'Hay campos con confianza OCR baja. ':'')+esc(analysisWarnings.slice(0,5).join(' · '))+' Compara siempre los documentos físicos antes de confirmar.</p></div>';}
+   else{status.innerHTML='<div class="rounded-xl border border-emerald-400/50 bg-emerald-500/10 p-3"><b class="text-emerald-600">✓ Captura recibida; revisión visual pendiente</b><p class="text-xs mt-1">La calidad y el OCR no detectaron alertas automáticas. Esto no acredita autenticidad: revisa los documentos y confirma la entrega desde esta computadora.</p></div>';}
    const card=$('jbMobileCaptureCard');if(card)card.dataset.state='submitted';return;
   }
   if(['expired','cancelled','consumed'].includes(d.estado)){const status=$('jbMobileStatus');if(status)status.innerHTML='<b class="text-rose-500">✕ La sesión terminó. Genera un nuevo QR.</b>';return;}
