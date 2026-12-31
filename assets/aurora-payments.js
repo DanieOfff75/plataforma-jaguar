@@ -3,13 +3,13 @@
  */
 (async()=>{ /* Módulo cargado sin operaciones automáticas */ })();
 
-async function jaguarAuroraFinanceAction(action,cargoId,intentId=''){
+async function jaguarAuroraFinanceAction(action,cargoId,intentId='',newLink=false){
  const {data:{session}}=await supabaseClient.auth.getSession();
  if(!session?.access_token)throw Error('Debes iniciar sesión nuevamente.');
  const r=await fetch('/api/aurora-banking',{
   method:'POST',
   headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},
-  body:JSON.stringify({action,cargoId,intentId})
+  body:JSON.stringify({action,cargoId,intentId,newLink})
  });
  const d=await r.json().catch(()=>({}));
  if(!r.ok||!d.ok)throw Error(d.error||'No se pudo consultar Banco Aurora.');
@@ -80,6 +80,8 @@ window.jaguarAuroraPaymentForm=function jaguarAuroraPaymentForm(){
  <p class="text-xs text-[#A9BAC8]">La verificación desde el servidor acredita el cargo escolar una sola vez en la cuenta bancaria unificada.</p>
  </div>`);
  const getCharge=()=>Number(document.getElementById('ja_aurora_charge')?.value||0);
+ let createdLink=false;
+ document.getElementById('ja_aurora_charge')?.addEventListener('change',()=>{createdLink=false;const b=document.getElementById('ja_aurora_create');if(b)b.textContent='Generar enlace de pago';});
  const show=m=>{const el=document.getElementById('ja_aurora_result');if(el)el.textContent=m;};
  const showPayment=(message,paymentId,receiptReady)=>{
   show(message);
@@ -97,7 +99,8 @@ window.jaguarAuroraPaymentForm=function jaguarAuroraPaymentForm(){
  document.getElementById('ja_aurora_create')?.addEventListener('click',async()=>{
   const btn=document.getElementById('ja_aurora_create');btn.disabled=true;
   try{
-   const r=await jaguarAuroraFinanceAction('create',getCharge());
+   const r=await jaguarAuroraFinanceAction('create',getCharge(),'',createdLink);
+   createdLink=true;btn.textContent='Generar un nuevo enlace';
    const u=new URL(r.checkoutUrl);
    const expectedOrigin=new URL(r.checkoutOrigin||'https://banco-aurora.vercel.app');
    const pathParts=u.pathname.split('/');
