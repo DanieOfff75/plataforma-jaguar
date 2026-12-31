@@ -92,6 +92,11 @@ export default async function auroraBanking(req,res){
         lastClose:lastCash?{folio:lastCash.folio,date:lastCash.fecha_corte,difference:lastCash.diferencia}:null}});
   }
   const cargoId=Number(req.body?.cargoId);
+  if(action==='cancel_pending'){
+    const record=await loadCharge(adminClient,cargoId);
+    await bankRequest('/api/merchant/intents/cancel-pending','POST',{externalChargeRefPrefix:record.externalChargeRef});
+    return res.status(200).json({ok:true,cargoId,cancelledPendingIntents:true});
+  }
   if(['verify','verify_incoming','status'].includes(action)){
     const ref=String(req.body?.reference||'').trim().toUpperCase(),intentId=String(req.body?.intentId||'');
     let q=adminClient.from('recursos_aurora_verificaciones').select('cargo_id,referencia,importe,recurso_pago_id');
@@ -106,7 +111,7 @@ export default async function auroraBanking(req,res){
         if(prior.recurso_pago_id){
           let receiptReady=false;
           try{await ensureFinancePaymentReceipt(adminClient,user,prior.recurso_pago_id,req);receiptReady=true;}
-          catch(e){console.error('Jaguar Aurora receipt repair:',e.code||e.name||'error');}
+          catch(e){console.error('Jaguar Aurora receipt repair failed',JSON.stringify({paymentId:prior.recurso_pago_id,code:e?.code||null,name:e?.name||null,message:String(e?.message||e).slice(0,220)}));}
           return res.status(200).json({ok:true,verified:true,already:true,receiptReady,ticketPending:!receiptReady,
             reference:prior.referencia,amount:String(prior.importe),paymentId:prior.recurso_pago_id,status:'authorized'});
         }
@@ -128,7 +133,7 @@ export default async function auroraBanking(req,res){
     if(dbErr)throw BAD(409,'Banco Aurora confirmó el abono, pero Jaguar no pudo acreditarlo: '+dbErr.message);
     let receiptReady=false;
     try{await ensureFinancePaymentReceipt(adminClient,user,credited?.pago_id,req);receiptReady=true;}
-    catch(e){console.error('Jaguar Aurora receipt generation:',e.code||e.name||'error');}
+    catch(e){console.error('Jaguar Aurora receipt generation failed',JSON.stringify({paymentId:credited?.pago_id,code:e?.code||null,name:e?.name||null,message:String(e?.message||e).slice(0,220)}));}
     return res.status(200).json({ok:true,verified:true,receiptReady,ticketPending:!receiptReady,
       reference:payment.reference,amount:payment.amount,paymentId:credited?.pago_id,
       note:receiptReady?'Abono acreditado y comprobante archivado.':'Abono acreditado; el comprobante está pendiente de generación y se podrá recuperar desde el historial.'});
