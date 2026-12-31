@@ -150,7 +150,7 @@ export default async function auroraBanking(req,res){
    if(!validUuid(id))throw BAD(400,'Solicitud de pago inválida.');
    const p=await bankRequest('/api/merchant/intents/'+encodeURIComponent(id));
    const suffix=typeof p.externalChargeRef==='string'?p.externalChargeRef.slice(record.externalChargeRef.length+2):'';
-   const validChargeRef=p.externalChargeRef===record.externalChargeRef||(p.externalChargeRef.startsWith(record.externalChargeRef+'-R')&&/^[A-F0-9]{8}$/.test(suffix));
+   const validChargeRef=typeof p.externalChargeRef==='string'&&(p.externalChargeRef===record.externalChargeRef||(p.externalChargeRef.startsWith(record.externalChargeRef+'-R')&&/^[A-F0-9]{8}$/.test(suffix)));
    if(!validChargeRef||cents(p.amount)!==record.due)throw BAD(409,'La referencia o el importe no coinciden con el saldo pendiente.');
    if(action==='status')return res.status(200).json({ok:true,status:p.state,amount:p.amount,reference:p.state==='authorized'?p.reference:null});
    if(p.state!=='authorized'||!/^AU-[0-9a-f]{32}$/i.test(String(p.reference||'')))throw BAD(409,'Banco Aurora todavía no ha confirmado el pago.');
