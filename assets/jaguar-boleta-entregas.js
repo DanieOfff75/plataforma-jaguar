@@ -107,8 +107,9 @@ async function startMobileCapture(student,groupId){
  try{
   const session=await mobileCaptureApi({action:'create',config_id:activeData.config.id,grupo_id:groupId,alumno_id:student.id});
   mobileCaptureSessionId=session.sessionId;
-  box.innerHTML='<div id="jbMobileQr" class="mx-auto inline-flex justify-center rounded-xl p-3 bg-white text-slate-900"></div><div id="jbMobileLinkWrap" class="max-w-md mx-auto mt-3"><button id="jbMobileCopy" type="button" class="btn">Copiar enlace seguro</button></div><div id="jbMobileStatus" class="mt-4 text-sm" aria-live="polite">Esperando conexión del teléfono…</div>';
+  box.innerHTML='<div id="jbMobileQr" class="mx-auto inline-flex justify-center rounded-xl p-3 bg-white text-slate-900"></div><div id="jbMobileLinkWrap" class="max-w-md mx-auto mt-3"><input id="jbMobileUrl" class="input w-full text-center" readonly aria-label="Enlace temporal de captura"><button id="jbMobileCopy" type="button" class="btn">Copiar enlace seguro</button></div><div id="jbMobileStatus" class="mt-4 text-sm" aria-live="polite">Esperando conexión del teléfono…</div>';
   try{const qr=await import('https://cdn.jsdelivr.net/npm/qrcode@1.5.4/+esm');const img=document.createElement('img');img.alt='QR temporal para captura documental móvil';img.width=220;img.height=220;img.src=await qr.toDataURL(session.mobileUrl,{width:440,margin:2,errorCorrectionLevel:'M'});$('jbMobileQr').replaceChildren(img);}catch{$('jbMobileQr').textContent='No se pudo generar el QR';}
+  $('jbMobileUrl').value=session.mobileUrl;
   $('jbMobileCopy').onclick=async()=>{try{await navigator.clipboard.writeText(session.mobileUrl);notify('Enlace temporal copiado.');}catch{notify('No se pudo copiar el enlace en este navegador.');}};
   pollMobileCapture(session.sessionId,student);
  }catch(e){box.innerHTML='<p class="text-sm text-rose-500">✕ '+esc(e.message)+'</p>';}
