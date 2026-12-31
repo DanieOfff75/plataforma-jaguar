@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 /** Jaguar / Recursos Monetarios ↔ Banco Aurora.
  * Solo el servidor conserva el convenio privado.
  * Solo acredita pagos tras prueba bancaria privada; nunca recibe números de tarjeta ni comparte datos personales.
@@ -133,8 +134,9 @@ export default async function auroraBanking(req,res){
       note:receiptReady?'Abono acreditado y comprobante archivado.':'Abono acreditado; el comprobante está pendiente de generación y se podrá recuperar desde el historial.'});
   }
   if(action==='create'){
+   const externalChargeRef=req.body?.newLink===true?record.externalChargeRef+'-R'+crypto.randomBytes(4).toString('hex').toUpperCase():record.externalChargeRef;
    const p=await bankRequest('/api/merchant/intents','POST',{
-    externalChargeRef:record.externalChargeRef,amount:money(record.due)
+    externalChargeRef,amount:money(record.due)
    });
    const configuredOrigin=bankOrigin();
    const returnedOrigin=resolveAuroraBankOrigin(p.checkoutOrigin||configuredOrigin);
@@ -146,8 +148,9 @@ export default async function auroraBanking(req,res){
    const id=req.body?.intentId;
    if(!validUuid(id))throw BAD(400,'Solicitud de pago inválida.');
    const p=await bankRequest('/api/merchant/intents/'+encodeURIComponent(id));
-   if(p.externalChargeRef!==record.externalChargeRef||cents(p.amount)!==record.due)
-    throw BAD(409,'La referencia o el importe no coinciden con el saldo pendiente.');
+   const suffix=typeof p.externalChargeRef==='string'?p.externalChargeRef.slice(record.externalChargeRef.length+2):'';
+   const validChargeRef=p.externalChargeRef===record.externalChargeRef||(p.externalChargeRef.startsWith(record.externalChargeRef+'-R')&&/^[A-F0-9]{8}$/.test(suffix));
+   if(!validChargeRef||cents(p.amount)!==record.due)throw BAD(409,'La referencia o el importe no coinciden con el saldo pendiente.');
    if(action==='status')return res.status(200).json({ok:true,status:p.state,amount:p.amount,reference:p.state==='authorized'?p.reference:null});
    if(p.state!=='authorized'||!/^AU-[0-9a-f]{32}$/i.test(String(p.reference||'')))throw BAD(409,'Banco Aurora todavía no ha confirmado el pago.');
    const {data:credited,error:dbErr}=await adminClient.rpc('jaguar_aurora_acreditar_pago_verificado',{
