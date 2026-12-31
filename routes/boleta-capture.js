@@ -69,9 +69,8 @@ export default async function handler(req,res){
    if(!groupLink||!student)throw fail('El alumno no pertenece a un grupo habilitado en esta jornada.',403);
    if(Number(advisor?.docente_id)!==Number(teacher.id))throw fail('No eres el asesor asignado a este grupo.',403);
    await db.from('jaguar_entrega_boletas_sessions').update({estado:'expired',capture_payload:null}).eq('asesor_user_id',user.id).eq('alumno_id',studentId).in('estado',['active','submitted']).lt('expires_at',new Date().toISOString());
-   const {data:existing,error:ee}=await db.from('jaguar_entrega_boletas_sessions').select('id,expires_at,estado').eq('asesor_user_id',user.id).eq('alumno_id',studentId).eq('estado','active').gt('expires_at',new Date().toISOString()).maybeSingle();
-   if(ee)throw fail('No se pudo consultar una sesión anterior.',503);
-   if(existing)await db.from('jaguar_entrega_boletas_sessions').update({estado:'cancelled'}).eq('id',existing.id).eq('estado','active');
+   const {error:cancelError}=await db.from('jaguar_entrega_boletas_sessions').update({estado:'cancelled',capture_payload:null}).eq('asesor_user_id',user.id).eq('alumno_id',studentId).in('estado',['active','submitted']);
+   if(cancelError)throw fail('No se pudo cerrar una sesión móvil anterior.',503);
    const token=crypto.randomBytes(32).toString('hex');
    const {data:session,error}=await db.from('jaguar_entrega_boletas_sessions').insert({token_hash:hash(token),config_id:configId,alumno_id:studentId,grupo_id:groupId,asesor_user_id:user.id,asesor_docente_id:teacher.id,expires_at:new Date(Date.now()+10*60*1000).toISOString()}).select('id,expires_at').single();
    if(error||!session)throw fail('No se pudo crear la sesión móvil.',503);
