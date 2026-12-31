@@ -155,10 +155,10 @@ async function pollMobileCapture(sessionId,student){
    const status=$('jbMobileStatus');
    if(mismatch||nameMismatch){status.innerHTML='<div class="rounded-xl border border-amber-400/50 bg-amber-500/10 p-3"><b class="text-amber-600">! Captura recibida; requiere revisión</b><p class="text-xs mt-1">Se detectó una posible diferencia entre matrícula o nombre. Compara los documentos físicos antes de confirmar.</p></div>';}
    else{status.innerHTML='<div class="rounded-xl border border-emerald-400/50 bg-emerald-500/10 p-3"><b class="text-emerald-600">✓ Datos recibidos correctamente</b><p class="text-xs mt-1">Los campos se trasladaron al formulario. Revisa los documentos y confirma la entrega desde esta computadora.</p></div>';}
-   $('jbStartMobileCapture').textContent='Volver a vincular teléfono';return;
+   const card=$('jbMobileCaptureCard');if(card)card.dataset.state='submitted';return;
   }
   if(['expired','cancelled','consumed'].includes(d.estado)){const status=$('jbMobileStatus');if(status)status.innerHTML='<b class="text-rose-500">✕ La sesión terminó. Genera un nuevo QR.</b>';return;}
-  const status=$('jbMobileStatus');if(status)status.textContent='Esperando la captura del teléfono…';
+  const status=$('jbMobileStatus');if(status)status.innerHTML=d.mobile_opened_at?'<span class="text-emerald-500">● Teléfono conectado. Capturando documentos…</span>':'Esperando que el teléfono abra el enlace…';
   mobileCaptureTimer=setTimeout(()=>pollMobileCapture(sessionId,student),1800);
  }catch(e){const status=$('jbMobileStatus');if(status){const severe=e.status===410||e.status>=500;status.innerHTML='<b class="'+(severe?'text-rose-500':'text-amber-600')+'">'+(severe?'✕ ':'! ')+esc(e.message)+'</b>';}if(e.status===410)return;mobileCaptureTimer=setTimeout(()=>pollMobileCapture(sessionId,student),3500);}
 }
