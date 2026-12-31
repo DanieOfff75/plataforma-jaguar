@@ -7,6 +7,7 @@ import {noticeVisibleTo,dashboardNotices} from '../lib/jaguar360_notice_scope.js
 import {sortInstitutionalPeople} from '../lib/institutional_names.js';
 import crypto from 'node:crypto';
 import {drawCode128} from '../lib/code128.js';
+import {financePaymentFolio} from '../lib/finance-folios.js';
 import {createGroupGradeBatch,listGroupGradeReviews,approveGroupGradeReview,groupGradeMatrix} from '../lib/group_grade_batch.js';
 import { buildExcelGradeRows } from '../lib/evaluation_excel_rules.js';
 import { academicGradesNavigation, academicGradeDetail, allowGradeExplorer } from '../lib/academic_grade_explorer.js';
@@ -1892,21 +1893,38 @@ async function buildPaymentReceiptPdf({admin,institution,payment,student,concept
     }else page.drawLine({start:{x:margin,y},end:{x:width-margin,y},thickness:.7,color:rgb(.35,.35,.35)});
   }
   function wrap(text,font,size,maxWidth){
-    const words=String(text||'').split(/\s+/).filter(Boolean),rows=[];let row='';
-    for(const word of words){
-      const test=row?`${row} ${word}`:word;
-      if(textWidth(test,font,size)<=maxWidth) row=test;
-      else {if(row) rows.push(row);row=word;}
+    const rows=[];let row='';
+    const pushToken=(token)=>{
+      let part='';
+      for(const char of token){
+        const test=part+char;
+        if(part&&textWidth(test,font,size)>maxWidth){rows.push(part);part=char;}
+        else part=test;
+      }
+      if(part){
+        const test=row?row+' '+part:part;
+        if(row&&textWidth(test,font,size)>maxWidth){rows.push(row);row=part;}
+        else row=test;
+      }
+    };
+    for(const word of String(text||'').split(/\s+/).filter(Boolean)){
+      const test=row?row+' '+word:word;
+      if(textWidth(test,font,size)<=maxWidth)row=test;
+      else{
+        if(row){rows.push(row);row='';}
+        pushToken(word);
+      }
     }
-    if(row) rows.push(row); return rows;
+    if(row)rows.push(row);
+    return rows;
   }
   function drawLabelValue(page,label,value,y,fonts){
     page.drawText(label,{x:margin,y,size:8,font:fonts.bold,color:rgb(.3,.3,.3)});
     const val=String(value||'—');
     const max=width-margin-86;
-    const rows=wrap(val,fonts.regular,8.5,max);
-    rows.slice(0,2).forEach((r,i)=>page.drawText(r,{x:margin+86,y:y-(i*10),size:8.5,font:fonts.regular}));
-    return y-(Math.max(1,Math.min(2,rows.length))*10);
+    const rows=wrap(val,fonts.regular,8.2,max);
+    rows.forEach((r,i)=>page.drawText(r,{x:margin+86,y:y-(i*9),size:8.2,font:fonts.regular}));
+    return y-(Math.max(1,rows.length)*9);
   }
 
   // Start with a generous ticket and trim naturally only through content positioning.
@@ -1929,7 +1947,9 @@ async function buildPaymentReceiptPdf({admin,institution,payment,student,concept
   line(page,y); y-=13;
 
   page.drawText('FOLIO',{x:margin,y,size:8,font:bold});
-  page.drawText(String(payment.folio||'—'),{x:margin+39,y,size:8.5,font:mono}); y-=12;
+  const folioRows=wrap(String(payment.folio||'—'),mono,7.8,lineWidth-39);
+  folioRows.forEach((row,i)=>page.drawText(row,{x:margin+39,y:y-(i*9),size:7.8,font:mono}));
+  y-=Math.max(12,folioRows.length*9+3);
   page.drawText('FECHA',{x:margin,y,size:8,font:bold});
   page.drawText(date||'—',{x:margin+39,y,size:8.5,font:regular}); y-=14;
 
@@ -2086,11 +2106,13 @@ async function financeRegisterPayment(admin,user,profile,body,req){
   if(ae)throw ae;
   if(!account)throw Object.assign(new Error('Cuenta receptora no válida.'),{status:400});
   if(!student&&!String(body.pagador_nombre||'').trim())throw Object.assign(new Error('Para un ingreso institucional captura el nombre de quien realizó el pago.'),{status:400});
-  const cycle=await activeCycle(admin),folio=financeFolio('PAG');
+  const cycle=await activeCycle(admin);
+  const method=['efectivo','transferencia','deposito','tarjeta','otro'].includes(String(body.metodo_pago||''))?body.metodo_pago:'otro';
+  const folio=financePaymentFolio(method);
   const payment={
     folio,alumno_id:student?.id||null,cargo_id:charge?.id||null,concepto_id:concept.id,cuenta_id:account.id,
     ciclo_escolar:cycle,importe:Number(importe.toFixed(2)),
-    metodo_pago:['efectivo','transferencia','deposito','tarjeta','otro'].includes(String(body.metodo_pago||''))?body.metodo_pago:'otro',
+    metodo_pago:method,
     referencia_pago:String(body.referencia_pago||'').trim().slice(0,240)||null,
     fecha_pago:body.fecha_pago||new Date().toISOString().slice(0,10),estado:'registrado',recibio_por:user.id,
     pagador_nombre:String(body.pagador_nombre||student?.nombre_completo||'').trim().slice(0,180)||null,
