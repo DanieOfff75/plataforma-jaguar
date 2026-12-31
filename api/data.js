@@ -1981,7 +1981,7 @@ async function buildPaymentReceiptPdf({admin,institution,payment,student,concept
 async function financeDashboard(admin,user,profile){
   ensureFinanceRead(profile);
   const cycle=await activeCycle(admin);
-  const [accounts,concepts,charges,payments,expenses,budgets,transfers,cashClosures,config,students,movementRows]=await Promise.all([
+  const [accounts,concepts,charges,payments,expenses,budgets,transfers,cashClosures,config,students,movementRows,allPayments]=await Promise.all([
     admin.from('recursos_cuentas').select('*').eq('activo',true).order('id'),
     admin.from('recursos_conceptos').select('*').eq('activo',true).order('tipo').order('nombre'),
     admin.from('recursos_cargos').select('*,alumnos(id,nombre_completo,matricula,grupos(clave,grado,letra)),recursos_conceptos(id,codigo,nombre)').eq('ciclo_escolar',cycle).order('id',{ascending:false}).limit(1000),
@@ -1992,9 +1992,10 @@ async function financeDashboard(admin,user,profile){
     admin.from('recursos_cortes_caja').select('*,recursos_cuentas(id,clave,nombre)').order('fecha_corte',{ascending:false}).limit(100),
     admin.from('recursos_config').select('*').eq('id',1).maybeSingle(),
     admin.from('alumnos').select('id,nombre_completo,matricula,grupo_id,grupos(clave,grado,letra)').eq('activo',true).order('nombre_completo').limit(3000),
-    admin.from('jaguar_recursos_movimientos').select('*').order('fecha',{ascending:false}).order('id',{ascending:false}).limit(250)
+    admin.from('jaguar_recursos_movimientos').select('*').order('fecha',{ascending:false}).order('id',{ascending:false}).limit(250),
+    admin.from('recursos_pagos').select('*,alumnos(id,nombre_completo,matricula,grupos(clave,grado,letra)),recursos_conceptos(id,codigo,nombre),recursos_cuentas(id,clave,nombre)').order('id',{ascending:false}).limit(1000)
   ]);
-  for(const q of [accounts,concepts,charges,payments,expenses,budgets,transfers,cashClosures,config,students,movementRows])if(q.error){if(q===movementRows && /relation .*jaguar_recursos_movimientos.* does not exist/i.test(q.error.message||'')){movementRows.data=[];movementRows.error=null;}else throw q.error;}
+  for(const q of [accounts,concepts,charges,payments,expenses,budgets,transfers,cashClosures,config,students,movementRows,allPayments])if(q.error){if(q===movementRows && /relation .*jaguar_recursos_movimientos.* does not exist/i.test(q.error.message||'')){movementRows.data=[];movementRows.error=null;}else throw q.error;}
   const accountMap=new Map((accounts.data||[]).map(a=>[Number(a.id),a]));
   const conceptMap=new Map((concepts.data||[]).map(c=>[Number(c.id),c]));
   const movements=(movementRows.data||[]).map(m=>({...m,cuenta_origen:accountMap.get(Number(m.cuenta_origen_id))||null,cuenta_destino:accountMap.get(Number(m.cuenta_destino_id))||null,concepto:conceptMap.get(Number(m.concepto_id))||null}));
@@ -2011,7 +2012,7 @@ async function financeDashboard(admin,user,profile){
   const incomeVariance=Number((income-incomeTarget).toFixed(2));
   const incomeProgress=incomeTarget>0?Number((income/incomeTarget*100).toFixed(2)):0;
   const net=Number((income-expense).toFixed(2));
-  return {cycle,accounts:accountRows,concepts:concepts.data||[],students:sortInstitutionalPeople(students.data||[]),transfers:transfers.data||[],cashClosures:cashClosures.data||[],movements,charges:(charges.data||[]).map(c=>({...c,paid:Number(paidByCharge.get(Number(c.id))||0),remaining:Math.max(0,Number(c.importe||0)-Number(paidByCharge.get(Number(c.id))||0))})),payments:payments.data||[],expenses:expenses.data||[],budgets:budgets.data||[],config:configData,summary:{income,expense,net,balance:accountRows.reduce((s,a)=>s+Number(a.saldo||0),0),pendingCharges,budgetAuthorized,budgetSpent,incomeTarget,incomeVariance,incomeProgress,pendingExpenses:(expenses.data||[]).filter(e=>e.estado==='pendiente_aprobacion').length,pendingCashDifferences:(cashClosures.data||[]).filter(x=>Math.abs(Number(x.diferencia||0))>0.005).length},monthly:Object.values(monthly).sort((a,b)=>a.month.localeCompare(b.month))};
+  return {cycle,accounts:accountRows,concepts:concepts.data||[],students:sortInstitutionalPeople(students.data||[]),transfers:transfers.data||[],cashClosures:cashClosures.data||[],movements,charges:(charges.data||[]).map(c=>({...c,paid:Number(paidByCharge.get(Number(c.id))||0),remaining:Math.max(0,Number(c.importe||0)-Number(paidByCharge.get(Number(c.id))||0))})),payments:allPayments.data||[],expenses:expenses.data||[],budgets:budgets.data||[],config:configData,summary:{income,expense,net,balance:accountRows.reduce((s,a)=>s+Number(a.saldo||0),0),pendingCharges,budgetAuthorized,budgetSpent,incomeTarget,incomeVariance,incomeProgress,pendingExpenses:(expenses.data||[]).filter(e=>e.estado==='pendiente_aprobacion').length,pendingCashDifferences:(cashClosures.data||[]).filter(x=>Math.abs(Number(x.diferencia||0))>0.005).length},monthly:Object.values(monthly).sort((a,b)=>a.month.localeCompare(b.month))};
 }
 
 async function financeCreateCharge(admin,user,profile,body,req){
