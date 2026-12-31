@@ -160,7 +160,7 @@ async function pollMobileCapture(sessionId,student){
   if(['expired','cancelled','consumed'].includes(d.estado)){const status=$('jbMobileStatus');if(status)status.innerHTML='<b class="text-rose-500">✕ La sesión terminó. Genera un nuevo QR.</b>';return;}
   const status=$('jbMobileStatus');if(status)status.textContent='Esperando la captura del teléfono…';
   mobileCaptureTimer=setTimeout(()=>pollMobileCapture(sessionId,student),1800);
- }catch(e){const status=$('jbMobileStatus');if(status)status.innerHTML='<b class="text-amber-600">! '+esc(e.message)+'</b>';mobileCaptureTimer=setTimeout(()=>pollMobileCapture(sessionId,student),3500);}
+ }catch(e){const status=$('jbMobileStatus');if(status){const severe=e.status===410||e.status>=500;status.innerHTML='<b class="'+(severe?'text-rose-500':'text-amber-600')+'">'+(severe?'✕ ':'! ')+esc(e.message)+'</b>';}if(e.status===410)return;mobileCaptureTimer=setTimeout(()=>pollMobileCapture(sessionId,student),3500);}
 }
 
 async function getWorker(){
