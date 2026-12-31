@@ -42,7 +42,7 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}.check{di
 (()=>{
  const $=id=>document.getElementById(id),params=new URLSearchParams(location.search),token=params.get('token')||'';
  const state={boleta:false,credfront:false,credback:false,guardian:false};
- let worker=null,config={requiere_boleta_previa:true,requiere_credencial_frente:true,requiere_credencial_reverso:true,requiere_identificacion_acompanante:false};
+ let worker=null,currentStep=0,stepGroups=[],config={requiere_boleta_previa:true,requiere_credencial_frente:true,requiere_credencial_reverso:true,requiere_identificacion_acompanante:false};
  const api=async(method,body)=>{const r=await fetch('/api/boleta-capture'+(method==='GET'?'?token='+encodeURIComponent(token):''),{method,headers:body?{'Content-Type':'application/json'}:{},cache:'no-store',...(body?{body:JSON.stringify(body)}:{})});const d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw Error(d.error||'No se pudo validar el enlace.');return d.data;};
  const clean=s=>String(s||'').trim();
  const documentAnalysis={};
