@@ -20,6 +20,7 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}.check{di
 .camera-controls button{flex:1;padding:15px;border:0;border-radius:12px;font-weight:800;background:#087e83;color:white}
 .camera-controls button.secondary{background:#35475a}
 .camera-help{max-width:720px;width:100%;margin:0 auto 12px;color:#d8e4ed;text-align:center;font-size:13px}
+ .document-step-preview{max-width:100%;max-height:340px;object-fit:contain}
 </style></head>
 <body><main>
  <header class="hero"><div class="brand">ITHLA · PLATAFORMA JAGUAR</div><h1>Captura documental móvil</h1><p>Escanea los documentos con la cámara de tu teléfono. El reconocimiento se realiza en este dispositivo; las fotografías no se suben ni se conservan.</p><div id="student" class="student">Validando enlace temporal…</div><div id="expiry" class="status"></div></header>
@@ -34,7 +35,7 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}.check{di
   <article class="card"><h2>4. Acompañante (si aplica)</h2><label class="check"><input type="checkbox" id="guardianPresent"> El alumno viene acompañado.</label><input type="file" accept="image/*" capture="environment" id="guardian"><div class="status" id="status-guardian">Opcional</div><label>Nombre del acompañante<input id="guardianName" type="text" maxlength="180"></label><label>Parentesco<input id="guardianRelation" type="text" maxlength="80"></label><label>Tipo de identificación<input id="guardianType" type="text" maxlength="80"></label><label class="check"><input type="checkbox" id="guardianConfirmed"> Revisé visualmente la identificación del acompañante.</label></article>
   <button id="submit" class="btn">Enviar datos al equipo del asesor</button>
  </section>
- <section id="done" class="hero" hidden><h2 class="success">Captura enviada correctamente</h2><p>Regresa con el asesor. La computadora recibirá los datos y mostrará el resultado de la validación.</p></section>
+ <section id="done" class="hero" hidden><div style="width:76px;height:76px;border-radius:50%;border:3px solid var(--good);color:var(--good);display:grid;place-items:center;font-size:48px;font-weight:900;margin:8px auto 18px">✓</div><h2 class="success" style="text-align:center">Captura recibida correctamente</h2><p style="text-align:center">La información fue enviada al equipo del asesor. Regresa con él para continuar con la validación y confirmación de la entrega.</p></section>
 </main>
 <script>
 (()=>{
