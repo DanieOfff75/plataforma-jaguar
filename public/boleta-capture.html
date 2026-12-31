@@ -10,6 +10,16 @@
 main{max-width:760px;margin:0 auto;padding:20px 14px 50px}.brand{font-weight:800;letter-spacing:.12em;color:var(--accent);font-size:12px}.hero,.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;margin:12px 0;box-shadow:0 8px 26px #0000000a}
 h1{font-size:24px;margin:5px 0 8px}h2{font-size:17px;margin:0 0 10px}p{color:var(--muted);margin:6px 0}.student{font-weight:800;color:var(--ink)}label{display:block;font-weight:700;font-size:13px;margin:10px 0}input[type=file],input[type=text]{display:block;width:100%;margin-top:6px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
 input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}.check{display:flex;align-items:flex-start;gap:10px;font-weight:600}.status{font-size:12px;color:var(--muted);margin-top:5px}.btn{display:block;width:100%;border:0;border-radius:12px;padding:15px;background:var(--accent);color:#fff;font-weight:800;font-size:15px;margin-top:16px}.btn:disabled{opacity:.55}.notice{padding:12px;border-radius:12px;background:color-mix(in srgb,var(--accent) 12%,var(--panel));color:var(--ink);margin:12px 0}.error{color:var(--bad)}.success{color:var(--good)}[hidden]{display:none!important}
+.camera-open{width:100%;padding:13px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--accent) 10%,var(--panel));color:var(--ink);font-weight:800;margin-top:9px}
+.camera-layer{position:fixed;inset:0;z-index:1000;background:#020912f5;display:flex;flex-direction:column;justify-content:center;padding:14px;color:white}
+.camera-stage{position:relative;width:100%;max-width:720px;margin:auto;aspect-ratio:3/4;background:#000;border-radius:18px;overflow:hidden}
+.camera-stage video{width:100%;height:100%;object-fit:cover}
+.camera-frame{position:absolute;left:5%;right:5%;top:28%;height:44%;border:3px solid #4ee3c2;border-radius:12px;box-shadow:0 0 0 999px #00101b66;pointer-events:none}
+.camera-frame:after{content:'Alinea el documento completo dentro del rectángulo';position:absolute;top:calc(100% + 13px);left:0;right:0;text-align:center;font-size:12px;text-shadow:0 2px 5px #000}
+.camera-controls{display:flex;gap:10px;max-width:720px;width:100%;margin:18px auto 0}
+.camera-controls button{flex:1;padding:15px;border:0;border-radius:12px;font-weight:800;background:#087e83;color:white}
+.camera-controls button.secondary{background:#35475a}
+.camera-help{max-width:720px;width:100%;margin:0 auto 12px;color:#d8e4ed;text-align:center;font-size:13px}
 </style></head>
 <body><main>
  <header class="hero"><div class="brand">ITHLA · PLATAFORMA JAGUAR</div><h1>Captura documental móvil</h1><p>Escanea los documentos con la cámara de tu teléfono. El reconocimiento se realiza en este dispositivo; las fotografías no se suben ni se conservan.</p><div id="student" class="student">Validando enlace temporal…</div><div id="expiry" class="status"></div></header>
@@ -39,7 +49,29 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}.check{di
  async function getWorker(){if(!window.Tesseract){await new Promise((resolve,reject)=>{const x=document.createElement('script');x.src='https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js';x.onload=resolve;x.onerror=()=>reject(Error('No se pudo cargar OCR. Puedes escribir los datos manualmente.'));document.head.append(x);});}if(!worker)worker=await window.Tesseract.createWorker('spa');return worker;}
  async function barcode(file){if(!('BarcodeDetector'in window)||!window.createImageBitmap)return '';try{const bmp=await createImageBitmap(file),det=new BarcodeDetector({formats:['code_128']});const a=await det.detect(bmp);bmp.close?.();return a.find(x=>x.format==='code_128')?.rawValue||'';}catch{return '';}}
  async function scan(id){const file=$(id).files?.[0];if(!file)return;const kind=id,st=$('status-'+kind);st.textContent='Reconociendo texto en el teléfono…';try{const [w,code]=await Promise.all([getWorker(),barcode(file)]);const result=await w.recognize(file),txt=result.data?.text||'';if(id==='boleta'){$('boletaFolio').value=findFolio(txt)||$('boletaFolio').value;$('boletaMatricula').value=findMatricula(txt)||$('boletaMatricula').value;$('boletaNombre').value=findName(txt)||$('boletaNombre').value;}if(id==='credfront'){$('credMatricula').value=code||findMatricula(txt)||$('credMatricula').value;$('credNombre').value=findName(txt)||$('credNombre').value;}if(id==='credback'){$('credBackMatricula').value=code||findMatricula(txt)||$('credBackMatricula').value;$('credFolio').value=findFolio(txt)||$('credFolio').value;}if(id==='guardian'){$('guardianName').value=findName(txt)||$('guardianName').value;}state[id]=true;st.textContent='Lectura local completada. Revisa y corrige los campos.';}catch(e){state[id]=true;st.textContent='No se pudo reconocer automáticamente. Captura los datos manualmente.';}finally{$(id).value='';}}
- ['boleta','credfront','credback','guardian'].forEach(id=>$(id).addEventListener('change',()=>scan(id)));
+ let cameraStream=null,cameraTarget=null;
+ function closeCamera(){if(cameraStream)cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null;$('cameraLayer')?.remove();}
+ async function openCamera(id){
+  cameraTarget=id;
+  const layer=document.createElement('div');layer.id='cameraLayer';layer.className='camera-layer';
+  layer.innerHTML='<p class="camera-help"><b>Captura guiada · '+({boleta:'Boleta anterior',credfront:'Credencial · frente',credback:'Credencial · reverso',guardian:'Identificación del tutor'}[id])+'</b><br>Coloca el documento completo, sin dedos ni reflejos, dentro del marco. Mantén el teléfono estable.</p><div class="camera-stage"><video id="cameraVideo" autoplay playsinline muted></video><div class="camera-frame"></div></div><div class="camera-controls"><button type="button" class="secondary" id="cameraCancel">Cancelar</button><button type="button" id="cameraShot">Tomar fotografía</button></div>';
+  document.body.append(layer);$('cameraCancel').onclick=closeCamera;
+  try{cameraStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});$('cameraVideo').srcObject=cameraStream;}
+  catch(e){closeCamera();$('message').hidden=false;$('message').textContent='No se pudo abrir la cámara. Revisa el permiso del navegador o utiliza el selector de archivo.';$('message').classList.add('error');}
+  $('cameraShot')?.addEventListener('click',()=>{
+   const video=$('cameraVideo');if(!video?.videoWidth)return;
+   const ratio=1.58,sourceRatio=video.videoWidth/video.videoHeight;
+   let sw=video.videoWidth,sh=video.videoHeight,sx=0,sy=0;
+   if(sourceRatio>ratio){sw=sh*ratio;sx=(video.videoWidth-sw)/2;}else{sh=sw/ratio;sy=(video.videoHeight-sh)/2;}
+   const canvas=document.createElement('canvas');canvas.width=1600;canvas.height=Math.round(1600/ratio);
+   canvas.getContext('2d').drawImage(video,sx,sy,sw,sh,0,0,canvas.width,canvas.height);
+   canvas.toBlob(blob=>{if(!blob)return;const file=new File([blob],id+'-'+Date.now()+'.jpg',{type:'image/jpeg'}),dt=new DataTransfer();dt.items.add(file);$(cameraTarget).files=dt.files;$(cameraTarget).dispatchEvent(new Event('change',{bubbles:true}));closeCamera();},'image/jpeg',.9);
+  });
+ }
+ ['boleta','credfront','credback','guardian'].forEach(id=>{
+  const input=$(id);input.addEventListener('change',()=>scan(id));
+  const button=document.createElement('button');button.type='button';button.className='camera-open';button.textContent='Abrir cámara trasera · Captura guiada';button.addEventListener('click',()=>openCamera(id));input.insertAdjacentElement('afterend',button);
+ });
  $('submit').addEventListener('click',async()=>{const b=$('submit');b.disabled=true;try{
   if((config.requiere_boleta_previa&&!state.boleta)||(config.requiere_credencial_frente&&!state.credfront)||(config.requiere_credencial_reverso&&!state.credback)){throw Error('Captura todos los documentos requeridos por esta jornada.');}
   if((config.requiere_boleta_previa&&!$('boletaNombre').value.trim())||(config.requiere_credencial_frente&&!$('credNombre').value.trim()))throw Error('Completa los nombres que aparecen en los documentos.');
