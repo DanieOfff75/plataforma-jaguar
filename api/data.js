@@ -2033,8 +2033,8 @@ async function financeCancelPaymentRequest(admin,user,profile,body,req){
     .select('*,recursos_conceptos(codigo,nombre)').eq('id',id).maybeSingle();
   if(ce)throw ce;
   if(!charge)throw Object.assign(new Error('Solicitud de pago no encontrada.'),{status:404});
-  const isCredentialRequest=String(charge.notas||'').includes('Solicitud de pago de credencial escolar.');
-  if(!isCredentialRequest)throw Object.assign(new Error('Esta operación solo permite cancelar solicitudes de pago pendientes; los cargos ordinarios se administran por su flujo correspondiente.'),{status:403});
+  const isPaymentRequest=String(charge.notas||'').trim().startsWith('Solicitud de pago');
+  if(!isPaymentRequest)throw Object.assign(new Error('Esta operación solo permite cancelar solicitudes de pago pendientes; los cargos ordinarios se administran por su flujo correspondiente.'),{status:403});
   if(['cancelado','anulado'].includes(String(charge.estado||'').toLowerCase()))throw Object.assign(new Error('La solicitud ya está cancelada.'),{status:409});
   const {data:payments,error:pe}=await admin.from('recursos_pagos').select('id,estado,importe').eq('cargo_id',id).limit(100);
   if(pe)throw pe;
