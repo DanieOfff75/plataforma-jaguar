@@ -1,5 +1,5 @@
 (()=>{'use strict';
-let ocrWorker=null,activeData=null,mobileCaptureTimer=null,photoState={boleta:false,credfront:false,credback:false,guardian:false};
+let ocrWorker=null,activeData=null,mobileCaptureTimer=null,mobileCaptureSessionId=null,photoState={boleta:false,credfront:false,credback:false,guardian:false};
 const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const $=id=>document.getElementById(id);
 function notify(message){if(typeof window.toast==='function')window.toast(message);else console.info(message);}
@@ -115,6 +115,7 @@ async function startMobileCapture(student,groupId){
  button.disabled=true;box.hidden=false;box.innerHTML='<p class="text-sm">Creando enlace temporal seguro…</p>';
  try{
   const session=await mobileCaptureApi({action:'create',config_id:activeData.config.id,grupo_id:groupId,alumno_id:student.id});
+  mobileCaptureSessionId=session.sessionId;
   box.innerHTML='<div class="flex flex-wrap items-center gap-3"><div id="jbMobileQr" class="rounded-xl p-2 bg-white text-slate-900"></div><div class="min-w-0 flex-1"><b>Escanea con la cámara del teléfono</b><p class="text-xs opacity-70">El enlace vence en 10 minutos y solo admite un envío.</p><input id="jbMobileUrl" class="input w-full mt-2" readonly></div></div><div id="jbMobileStatus" class="mt-3 text-sm" aria-live="polite">Esperando la captura del teléfono…</div>';
   $('jbMobileUrl').value=session.mobileUrl;
   try{const qr=await import('https://cdn.jsdelivr.net/npm/qrcode@1.5.4/+esm');const img=document.createElement('img');img.alt='QR temporal para captura documental móvil';img.width=190;img.height=190;img.src=await qr.toDataURL(session.mobileUrl,{width:380,margin:2,errorCorrectionLevel:'M'});$('jbMobileQr').replaceChildren(img);}catch{$('jbMobileQr').textContent='QR no disponible';}
@@ -245,7 +246,7 @@ async function submitDelivery(student,groupId){
     acompanante_presente:guardianPresent,acompanante_verificado:$('jbGuardianChecked')?.checked===true,acompanante_identificacion_validada:guardianPresent&&photoState.guardian&&$('jbGuardianChecked')?.checked===true,acompanante_nombre:$('jbGuardianName')?.value||'',acompanante_parentesco:$('jbGuardianRelation')?.value||'',acompanante_documento_tipo:$('jbGuardianDocumentType')?.value||'',
     observaciones:$('jbDeliveryNotes')?.value||''
   };
-  try{const saved=await api({},body);lastReceipt={...saved,alumnos:student,grupos:student.grupos,docentes:activeData.teacher,periodo:activeData.config.periodo};notify('Entrega confirmada y registrada.');closeModal();showReceipt(lastReceipt);await load();}
+  try{const saved=await api({},body);if(mobileCaptureSessionId){try{await mobileCaptureApi({action:'consume',sessionId:mobileCaptureSessionId});}catch(e){console.warn('No se pudo limpiar la sesión móvil:',e.message);}mobileCaptureSessionId=null;}lastReceipt={...saved,alumnos:student,grupos:student.grupos,docentes:activeData.teacher,periodo:activeData.config.periodo};notify('Entrega confirmada y registrada.');closeModal();showReceipt(lastReceipt);await load();}
   catch(e){notify(e.message);}finally{button.disabled=false;}
 }
 let lastReceipt=null;
@@ -266,7 +267,7 @@ function printReceipt(d){
   if(!w){notify('El navegador bloqueó la ventana de impresión. Permite ventanas emergentes para imprimir el acuse.');return;}
   w.document.open();w.document.write(r.html);w.document.close();w.focus();setTimeout(()=>w.print(),350);
 }
-function closeModal(){if(mobileCaptureTimer)clearTimeout(mobileCaptureTimer);mobileCaptureTimer=null;$('jbDeliveryModal')?.remove();}
+function closeModal(){if(mobileCaptureTimer)clearTimeout(mobileCaptureTimer);mobileCaptureTimer=null;if(mobileCaptureSessionId){mobileCaptureApi({action:'cancel',sessionId:mobileCaptureSessionId}).catch(()=>{});mobileCaptureSessionId=null;}$('jbDeliveryModal')?.remove();}
 function printStoredReceipt(id){const d=activeData?.deliveries?.find(x=>Number(x.id)===Number(id));if(!d){notify('No se encontró el acuse solicitado.');return;}printReceipt(d);}
 function closeReceipt(){lastReceipt=null;$('jbReceiptModal')?.remove();}
 function printLastReceipt(){if(lastReceipt)printReceipt(lastReceipt);}
