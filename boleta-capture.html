@@ -21,6 +21,18 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}.check{di
 .camera-controls button.secondary{background:#35475a}
 .camera-help{max-width:720px;width:100%;margin:0 auto 12px;color:#d8e4ed;text-align:center;font-size:13px}
  .document-step-preview{max-width:100%;max-height:340px;object-fit:contain}
+
+/* NEXO guided capture feedback */
+.camera-frame{border:3px solid #e4b23c;box-shadow:0 0 0 999px #00101b66,0 0 14px #e4b23c88;transition:border-color .22s,box-shadow .22s,transform .22s}
+.camera-layer[data-guide=good] .camera-frame{border-color:#25dc91;box-shadow:0 0 0 999px #00101b66,0 0 18px #25dc91,0 0 42px #25dc9188;animation:nexoFramePulse 1.6s ease-in-out infinite}
+.camera-layer[data-guide=bad] .camera-frame{border-color:#ed5261;box-shadow:0 0 0 999px #00101b66,0 0 18px #ed526188}
+.camera-guide{max-width:720px;width:100%;margin:0 auto 10px;padding:10px 14px;border:1px solid #d6a52e;border-radius:14px;background:#352a12;color:#ffe5a0;text-align:center;font-size:13px;font-weight:750}
+.camera-layer[data-guide=good] .camera-guide{border-color:#25dc91;background:#082d22;color:#b9ffdc}
+.camera-layer[data-guide=bad] .camera-guide{border-color:#ed5261;background:#35151c;color:#ffc4cb}
+#done .capture-success-mark{width:104px;height:104px;border-radius:50%;display:grid;place-items:center;margin:12px auto 20px;background:color-mix(in srgb,var(--good) 12%,var(--panel));color:var(--good);border:4px solid var(--good);box-shadow:0 0 0 0 color-mix(in srgb,var(--good) 35%,transparent);animation:captureSuccessPop .65s cubic-bezier(.2,.9,.2,1) both,captureSuccessGlow 2s ease-in-out .7s infinite}
+#done .capture-success-mark svg{width:65px;height:65px;fill:none;stroke:currentColor;stroke-width:7;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:100;stroke-dashoffset:100;animation:captureDrawCheck .55s ease-out .45s forwards}
+@keyframes captureSuccessPop{from{opacity:0;transform:scale(.55)}to{opacity:1;transform:scale(1)}}@keyframes captureSuccessGlow{50%{box-shadow:0 0 0 13px color-mix(in srgb,var(--good) 0%,transparent)}}@keyframes captureDrawCheck{to{stroke-dashoffset:0}}
+@media(prefers-reduced-motion:reduce){#done .capture-success-mark,.camera-layer[data-guide=good] .camera-frame{animation:none}#done .capture-success-mark svg{stroke-dashoffset:0}}
 </style></head>
 <body><main>
  <header class="hero"><div class="brand">ITHLA · PLATAFORMA JAGUAR</div><h1>Captura documental móvil</h1><p>Escanea los documentos con la cámara de tu teléfono. El reconocimiento se realiza en este dispositivo; las fotografías no se suben ni se conservan.</p><div id="student" class="student">Validando enlace temporal…</div><div id="expiry" class="status"></div></header>
@@ -36,7 +48,7 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}.check{di
   <article class="card" id="section-guardian"><h2>3. Padre, madre o tutor · opcional</h2><label class="check"><input type="checkbox" id="guardianPresent"> El alumno viene acompañado.</label><input type="file" accept="image/*" capture="environment" id="guardian"><div class="status" id="status-guardian">Opcional</div><label>Nombre del acompañante<input id="guardianName" type="text" maxlength="180"></label><label>Parentesco<input id="guardianRelation" type="text" maxlength="80"></label><label>Tipo de identificación<input id="guardianType" type="text" maxlength="80"></label><label class="check"><input type="checkbox" id="guardianConfirmed"> Revisé visualmente la identificación del acompañante.</label></article>
   <div id="stepNav" class="card"><div id="stepLabel" class="status">Paso 1</div><button id="stepNext" class="btn" type="button">Siguiente</button><button id="submit" class="btn" type="button" hidden>Enviar datos al asesor</button></div>
  </section>
- <section id="done" class="hero" hidden><div style="width:76px;height:76px;border-radius:50%;border:3px solid var(--good);color:var(--good);display:grid;place-items:center;font-size:48px;font-weight:900;margin:8px auto 18px">✓</div><h2 class="success" style="text-align:center">Captura recibida correctamente</h2><p style="text-align:center">La información fue enviada al equipo del asesor. Regresa con él para continuar con la validación y confirmación de la entrega.</p></section>
+ <section id="done" class="hero" hidden><div class="capture-success-mark" aria-hidden="true"><svg viewBox="0 0 100 100"><path d="M22 52 L42 72 L79 30"/></svg></div><h2 class="success" style="text-align:center">Captura recibida correctamente</h2><p style="text-align:center">La información fue enviada al equipo del asesor. Regresa con él para continuar con la validación y confirmación de la entrega.</p></section>
 </main>
 <script>
 (()=>{
@@ -66,17 +78,39 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}.check{di
  async function getWorker(){if(!window.Tesseract){await new Promise((resolve,reject)=>{const x=document.createElement('script');x.src='https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js';x.onload=resolve;x.onerror=()=>reject(Error('No se pudo cargar OCR. Puedes escribir los datos manualmente.'));document.head.append(x);});}if(!worker)worker=await window.Tesseract.createWorker('spa');return worker;}
  async function barcode(file){if(!('BarcodeDetector'in window)||!window.createImageBitmap)return '';try{const bmp=await createImageBitmap(file),det=new BarcodeDetector({formats:['code_128']});const a=await det.detect(bmp);bmp.close?.();return a.find(x=>x.format==='code_128')?.rawValue||'';}catch{return '';}}
  async function scan(id){const file=$(id).files?.[0];if(!file)return;const st=$('status-'+id);const article=$(id==='boleta'?'section-boleta':id==='credfront'?'section-credfront':id==='credback'?'section-credback':'section-guardian');let preview=article.querySelector('[data-preview="'+id+'"]');if(!preview){preview=document.createElement('img');preview.dataset.preview=id;preview.alt='Vista previa del documento capturado';preview.style.cssText='display:block;max-width:100%;max-height:340px;object-fit:contain;border:1px solid var(--line);border-radius:12px;margin:12px auto;background:var(--bg)';$(id).insertAdjacentElement('afterend',preview);}preview.src=URL.createObjectURL(file);st.textContent='Evaluando calidad y reconociendo texto en este dispositivo…';try{const quality=await analyzeImage(file);let result={data:{text:'',confidence:0,words:[]}},code='';try{const [w,c]=await Promise.all([getWorker(),barcode(file)]);code=c;result=await w.recognize(file);}catch(e){console.warn('OCR no disponible:',e.message);}const txt=result.data?.text||'',words=result.data?.words||[],overall=Number(result.data?.confidence||0);let values={};if(id==='boleta'){values={folio:findFolio(txt),matricula:findMatricula(txt),nombre:findName(txt)};$('boletaFolio').value=values.folio||$('boletaFolio').value;$('boletaMatricula').value=values.matricula||$('boletaMatricula').value;$('boletaNombre').value=values.nombre||$('boletaNombre').value;}if(id==='credfront'){values={matricula:code||findMatricula(txt),nombre:findName(txt)};$('credMatricula').value=values.matricula||$('credMatricula').value;$('credNombre').value=values.nombre||$('credNombre').value;}if(id==='credback'){values={matricula:code||findMatricula(txt),folio:findFolio(txt)};$('credBackMatricula').value=values.matricula||$('credBackMatricula').value;$('credFolio').value=values.folio||$('credFolio').value;}if(id==='guardian'){values={nombre:findName(txt)};$('guardianName').value=values.nombre||$('guardianName').value;}const confidence={};for(const [key,value] of Object.entries(values))confidence[key]=confidenceFor(value,words,overall);documentAnalysis[id]={quality,ocr_confidence:Math.round(overall),field_confidence:confidence,review_required:quality.warnings.length>0||Object.values(confidence).some(v=>v<70),warnings:quality.warnings};state[id]=true;st.textContent='OCR '+Math.round(overall)+'% · Calidad '+quality.quality_score+'/100'+(quality.warnings.length?' · Revisa: '+quality.warnings.join('; '):' · Calidad visual aceptable')+'. Verifica los datos.';}catch(e){state[id]=true;documentAnalysis[id]={quality:null,ocr_confidence:0,field_confidence:{},review_required:true,warnings:['No se pudo analizar automáticamente; requiere revisión manual.']};st.textContent='No se pudo reconocer automáticamente. Captura los datos manualmente y revisa la imagen.';}finally{$(id).value='';}}
- let cameraStream=null,cameraTarget=null;
- function closeCamera(){if(cameraStream)cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null;$('cameraLayer')?.remove();}
+ let cameraStream=null,cameraTarget=null,cameraGuideFrame=0,cameraGuideLast=null,cameraGuideReady=false;
+ function stopCameraGuide(){if(cameraGuideFrame)cancelAnimationFrame(cameraGuideFrame);cameraGuideFrame=0;cameraGuideLast=null;cameraGuideReady=false;}
+ function startCameraGuide(){
+  stopCameraGuide();const video=$('cameraVideo'),layer=$('cameraLayer');if(!video||!layer)return;
+  const guide=document.createElement('div');guide.className='camera-guide';guide.id='nexoCameraGuide';guide.textContent='NEXO · Ajusta el documento dentro del marco';video.closest('.camera-stage').insertAdjacentElement('beforebegin',guide);
+  const canvas=document.createElement('canvas');canvas.width=96;canvas.height=96;const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  let stable=0,lastAt=0;
+  const tick=now=>{
+   if(!cameraStream||!video.videoWidth||!layer.isConnected)return;
+   if(now-lastAt>220){lastAt=now;ctx.drawImage(video,0,0,96,96);const px=ctx.getImageData(0,0,96,96).data;let sum=0,edges=0,motion=0;
+    const gray=new Uint8Array(96*96);for(let i=0,p=0;i<px.length;i+=4,p++){gray[p]=Math.round(.299*px[i]+.587*px[i+1]+.114*px[i+2]);sum+=gray[p];}
+    for(let y=1;y<95;y++)for(let x=1;x<95;x++){const p=y*96+x;if(Math.abs(gray[p]-gray[p-1])+Math.abs(gray[p]-gray[p-96])>54)edges++;}
+    if(cameraGuideLast)for(let i=0;i<gray.length;i+=5)motion+=Math.abs(gray[i]-cameraGuideLast[i]);cameraGuideLast=gray;
+    const brightness=sum/gray.length,edgeRate=edges/(94*94),motionRate=motion/Math.ceil(gray.length/5);
+    const good=brightness>58&&brightness<218&&edgeRate>.045&&edgeRate<.48&&motionRate<18;
+    stable=good?Math.min(5,stable+1):0;
+    const ready=stable>=3;cameraGuideReady=ready;layer.dataset.guide=ready?'good':good?'checking':'bad';
+    guide.textContent=ready?'NEXO · ¡Perfecto! Mantén el documento quieto y captura.':brightness<58?'NEXO · Hay poca luz; ilumina el documento.':brightness>218?'NEXO · Hay demasiada luz o reflejo; cambia el ángulo.':motionRate>=18?'NEXO · Mantén el teléfono estable.':edgeRate<=.045?'NEXO · Acerca el documento y muestra sus bordes completos.':'NEXO · Ajusta el documento y evita que quede inclinado o cortado.';
+    if(!ready)guide.style.borderColor='#d6a52e';
+   }
+   cameraGuideFrame=requestAnimationFrame(tick);
+  };cameraGuideFrame=requestAnimationFrame(tick);
+ }
+ function closeCamera(){stopCameraGuide();if(cameraStream)cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null;$('cameraLayer')?.remove();}
  async function openCamera(id){
   cameraTarget=id;
   const layer=document.createElement('div');layer.id='cameraLayer';layer.className='camera-layer'+(id==='boleta'?' portrait-document':'');
   layer.innerHTML='<p class="camera-help"><b>Captura guiada · '+({boleta:'Boleta anterior',credfront:'Credencial · frente',credback:'Credencial · reverso',guardian:'Identificación del tutor'}[id])+'</b><br>Coloca el documento completo, sin dedos ni reflejos, dentro del marco. Mantén el teléfono estable.</p><div class="camera-stage"><video id="cameraVideo" autoplay playsinline muted></video><div class="camera-frame"></div></div><div class="camera-controls"><button type="button" class="secondary" id="cameraCancel">Cancelar</button><button type="button" id="cameraShot">Tomar fotografía</button></div>';
   document.body.append(layer);$('cameraCancel').onclick=closeCamera;
-  try{cameraStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});$('cameraVideo').srcObject=cameraStream;}
+  try{cameraStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});$('cameraVideo').srcObject=cameraStream;await $('cameraVideo').play().catch(()=>{});startCameraGuide();}
   catch(e){closeCamera();$('message').hidden=false;$('message').textContent='No se pudo abrir la cámara. Revisa el permiso del navegador o utiliza el selector de archivo.';$('message').classList.add('error');}
   $('cameraShot')?.addEventListener('click',()=>{
-   const video=$('cameraVideo');if(!video?.videoWidth)return;
+   const video=$('cameraVideo');if(!video?.videoWidth)return;if(!cameraGuideReady){const guide=$('nexoCameraGuide');if(guide)guide.textContent='NEXO · La imagen aún no está lista; mejora la posición antes de capturar.';return;}
    const ratio=cameraTarget==='boleta'?0.72:1.58,sourceRatio=video.videoWidth/video.videoHeight;
    let sw=video.videoWidth,sh=video.videoHeight,sx=0,sy=0;
    if(sourceRatio>ratio){sw=sh*ratio;sx=(video.videoWidth-sw)/2;}else{sh=sw/ratio;sy=(video.videoHeight-sh)/2;}
