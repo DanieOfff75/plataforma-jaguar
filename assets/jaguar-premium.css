@@ -167,3 +167,20 @@ body .modal .text-white{color:var(--j-ink)!important}body .modal .btn.primary,bo
 [data-jaguar-mode=dark] #app.jaguar-v3 #content table th{color:#dce9f4;border-color:var(--j-line)}
 [data-jaguar-mode=dark] #app.jaguar-v3 #content .table td,
 [data-jaguar-mode=dark] #app.jaguar-v3 #content table td{border-color:var(--j-line)}
+
+/* Diálogos y paneles flotantes también respetan el tema oscuro. */
+[data-jaguar-mode=dark] #app.jaguar-v3 [role="dialog"],
+[data-jaguar-mode=dark] #app.jaguar-v3 .modal-content,
+[data-jaguar-mode=dark] #app.jaguar-v3 .dialog-panel{
+ background:var(--j-surface)!important;color:var(--j-ink)!important;border-color:var(--j-line)!important;
+}
+[data-jaguar-mode=dark] #app.jaguar-v3 [role="dialog"] [class~="bg-white"],
+[data-jaguar-mode=dark] #app.jaguar-v3 [role="dialog"] [class~="bg-gray-50"],
+[data-jaguar-mode=dark] #app.jaguar-v3 .modal-content [class~="bg-white"]{
+ background:var(--j-card)!important;color:var(--j-ink)!important;border-color:var(--j-line)!important;
+}
+[data-jaguar-mode=dark] #app.jaguar-v3 [role="dialog"] input,
+[data-jaguar-mode=dark] #app.jaguar-v3 [role="dialog"] select,
+[data-jaguar-mode=dark] #app.jaguar-v3 [role="dialog"] textarea{
+ background:var(--j-input)!important;color:var(--j-ink)!important;border-color:var(--j-line)!important;
+}
