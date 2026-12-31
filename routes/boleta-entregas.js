@@ -1,4 +1,5 @@
 import {audit} from '../lib/audit.js';
+import {findCurrentDeliveryBoleta} from '../lib/boleta_delivery_match.js';
 
 const deliveryManagers=['control_escolar','direccion_escolar'];
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
@@ -91,14 +92,7 @@ async function deliveryHome(db,user,profile,cycle){
   const cycleStart=cycleStartRow?.fecha_inicio?new Date(cycleStartRow.fecha_inicio).getTime():0;
   const documents=studentIds.length?await all(()=>db.from('documentos_verificables').select('id,folio,alumno_id,fecha_emision,datos_publicos').eq('tipo','boleta').eq('estado','valido').in('alumno_id',studentIds).order('fecha_emision',{ascending:false}).order('id',{ascending:false})): [];
   const currentBoletas=students.map(student=>{
-    const doc=documents.find(d=>{
-      if(Number(d.alumno_id)!==Number(student.id))return false;
-      const payload=d.datos_publicos||{},periodIds=(payload.periodos||[]).map(p=>Number(p.id));
-      const legacyCycle=!payload.ciclo_escolar&&cycleStart&&new Date(d.fecha_emision).getTime()>=cycleStart;
-      const cycleMatches=payload.ciclo_escolar===cycle||legacyCycle;
-      const periodMatches=periodIds.includes(Number(config.periodo_id))||legacyCycle;
-      return cycleMatches&&periodMatches;
-    });
+    const doc=findCurrentDeliveryBoleta(documents,student.id,cycle,config.periodo_id,cycleStart);
     return doc?{alumno_id:student.id,folio:doc.folio,documento_id:doc.id,fecha_emision:doc.fecha_emision}:null;
   }).filter(Boolean);
   return {cycle,manager,teacher,config:detail,groups,students,deliveries,currentBoletas,window:deliveryWindow(config)};
@@ -231,15 +225,7 @@ async function confirmDelivery(db,user,profile,body,req,cycle){
   const cycleStartRow=await read(db.from('periodos_escolares').select('fecha_inicio').eq('ciclo_escolar',cycle).order('fecha_inicio',{ascending:true}).limit(1).maybeSingle());
   const cycleStart=cycleStartRow?.fecha_inicio?new Date(cycleStartRow.fecha_inicio).getTime():0;
   const currentDocuments=await all(()=>db.from('documentos_verificables').select('id,folio,alumno_id,fecha_emision,datos_publicos').eq('alumno_id',student.id).eq('tipo','boleta').eq('estado','valido').order('fecha_emision',{ascending:false}).order('id',{ascending:false}).limit(100));
-  const currentBoletaDoc=currentDocuments.find(doc=>{
-    const payload=doc.datos_publicos||{},periodIds=(payload.periodos||[]).map(p=>Number(p.id)).filter(Number.isFinite);
-    const legacyCycle=!payload.ciclo_escolar&&cycleStart&&new Date(doc.fecha_emision).getTime()>=cycleStart;
-    const cycleMatches=payload.ciclo_escolar===cycle||legacyCycle;
-    const periodMatches=periodIds.includes(Number(config.periodo_id))||legacyCycle;
-    const docTime=new Date(doc.fecha_emision).getTime(),previousTime=boletaDoc?new Date(boletaDoc.fecha_emision).getTime():0;
-    const newerThanPrevious=!boletaDoc||(Number(doc.id)!==Number(boletaDoc.id)&&(docTime>previousTime||(docTime===previousTime&&Number(doc.id)>Number(boletaDoc.id))));
-    return cycleMatches&&periodMatches&&newerThanPrevious;
-  });
+  const currentBoletaDoc=findCurrentDeliveryBoleta(currentDocuments,student.id,cycle,config.periodo_id,cycleStart);
   if(!currentBoletaDoc)throw fail('No se encontró una boleta vigente emitida para el periodo de entrega. Control Escolar debe generar primero la boleta actual.',409);
   const now=new Date().toISOString();
   const row={
