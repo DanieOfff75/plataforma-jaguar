@@ -134,6 +134,7 @@ export default async function auroraBanking(req,res){
       note:receiptReady?'Abono acreditado y comprobante archivado.':'Abono acreditado; el comprobante está pendiente de generación y se podrá recuperar desde el historial.'});
   }
   if(action==='create'){
+   if(req.body?.newLink===true&&req.body?.intentId){if(!validUuid(req.body.intentId))throw BAD(400,'Enlace anterior inválido.');await bankRequest('/api/merchant/intents/'+encodeURIComponent(req.body.intentId)+'/cancel','POST',{});}
    const externalChargeRef=req.body?.newLink===true?record.externalChargeRef+'-R'+crypto.randomBytes(4).toString('hex').toUpperCase():record.externalChargeRef;
    const p=await bankRequest('/api/merchant/intents','POST',{
     externalChargeRef,amount:money(record.due)
