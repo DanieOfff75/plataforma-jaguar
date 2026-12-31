@@ -2063,7 +2063,9 @@ async function financeRegisterPayment(admin,user,profile,body,req){
   try{
     verification=await registerVerifiableDocument(admin,{folio,tipo:documentType,titulo:'Constancia / comprobante de pago',alumno_id:student?.id||null,created_by:user.id,req,payload:{institucion:await institutionPayload(admin),alumno:student?{nombre:student.nombre_completo,matricula:student.matricula,grupo:student.grupos?.clave}:null,concepto:concept.nombre,importe:payment.importe,fecha_pago:payment.fecha_pago,estado:'valido'}});
     const institution=await getInstitution(admin);const qr=await qrPng(verification.verificationUrl,{size:190});const pdf=await buildPaymentReceiptPdf({admin,institution,payment,student,concept,signer,verificationUrl:verification.verificationUrl,qrBytes:qr,documentType});storagePath=`finanzas/pagos/${String(payment.fecha_pago).slice(0,4)}/${folio}.pdf`;const {error:up}=await admin.storage.from('archivo-escolar').upload(storagePath,pdf,{contentType:'application/pdf',upsert:false,cacheControl:'3600'});if(up)throw up;
+    receiptStage='registrar comprobante oficial';
     const {data:off,error:oe}=await admin.from('documentos_oficiales_emitidos').insert({folio,tipo_codigo:documentType,alumno_id:student?.id||null,docente_id:null,expediente_tipo:student?'alumno':'institucional',expediente_id:student?.id||Number(institution.id||0),destinatario:student?.nombre_completo||payment.pagador_nombre||null,asunto:'Constancia de pago',cuerpo:`Pago registrado por ${fmtMoney(payment.importe)} correspondiente a ${concept.nombre}.`,datos:{importe:payment.importe,metodo_pago:payment.metodo_pago,referencia_pago:payment.referencia_pago,fecha_pago:payment.fecha_pago},archivo_path:storagePath,archivo_nombre:`${folio}.pdf`,archivo_sha256:crypto.createHash('sha256').update(pdf).digest('hex'),documento_verificable_id:verification.id,estado:'emitido',emitido_por:user.id,departamento_emisor:'RM'}).select('*').single();if(oe)throw oe;official=off;
+    receiptStage='incorporar ticket al expediente documental';
     const {data:arc,error:arce}=await admin.from('expedientes_documentales').insert({tipo_expediente:student?'alumno':'institucional',expediente_id:student?.id||Number(institution.id||0),codigo_retencion:student?'FIN-PAG':'FIN-ING',folio,titulo:`${student?'Comprobante de pago':'Comprobante de ingreso'} ${folio}`,version:1,estado:'vigente',confidencialidad:'restringido',alcance:'interno',archivo_path:storagePath,archivo_nombre:`${folio}.pdf`,archivo_sha256:crypto.createHash('sha256').update(pdf).digest('hex'),mime_type:'application/pdf',size_bytes:pdf.length,metadatos:{origen:'recursos_monetarios',concepto:concept.nombre,importe:payment.importe,metodo_pago:payment.metodo_pago,referencia_pago:payment.referencia_pago},creado_por:user.id,actualizado_at:new Date().toISOString(),origen:'recursos_monetarios',documento_oficial_id:official.id}).select('*').single();if(arce)throw arce;archive=arc;
     const {data:saved,error:pe}=await admin.from('recursos_pagos').insert({...payment,archivo_path:storagePath,archivo_sha256:crypto.createHash('sha256').update(pdf).digest('hex'),documento_verificable_id:verification.id,comprobante_generado_at:new Date().toISOString()}).select('*').single();if(pe)throw pe;
     await audit(admin,{userId:user.id,role:profile.rol,action:'finance_register_payment',module:'recursos_monetarios',entity:'recursos_pagos',entityId:saved.id,description:`Pago ${folio} por ${fmtMoney(saved.importe)}.`,after:{payment:saved,official_id:official.id,archive_id:archive.id},req});
@@ -2108,7 +2110,9 @@ export async function ensureFinancePaymentReceipt(admin,user,paymentId,req){
   // Un ticket de pago es comprobante de caja: no debe bloquearse por falta de una firma de oficio.
   const signer=null;
   let verification=null,storagePath=null,official=null,archive=null;
+  let receiptStage='preparar comprobante';
   try{
+    receiptStage='registrar documento verificable';
     verification=await registerVerifiableDocument(admin,{
       folio:payment.folio,tipo:documentType,titulo:'Comprobante de pago',
       alumno_id:student?.id||null,created_by:user.id,req,
@@ -2118,6 +2122,7 @@ export async function ensureFinancePaymentReceipt(admin,user,paymentId,req){
         concepto:concept.nombre,importe:payment.importe,fecha_pago:payment.fecha_pago,estado:'valido'
       }
     });
+    receiptStage='consultar institución y generar QR';
     const institution=await getInstitution(admin);
     const qr=await qrPng(verification.verificationUrl,{size:190});
     const pdf=await buildPaymentReceiptPdf({
@@ -2128,6 +2133,7 @@ export async function ensureFinancePaymentReceipt(admin,user,paymentId,req){
     storagePath=existingPath
       ?existingPath.replace(/\.pdf$/i,'')+'-reparado-'+crypto.randomUUID()+'.pdf'
       :canonicalPath;
+    receiptStage='guardar PDF en Archivo Escolar';
     const {error:up}=await admin.storage.from('archivo-escolar').upload(storagePath,pdf,{
       contentType:'application/pdf',upsert:false,cacheControl:'3600'
     });
@@ -2159,6 +2165,7 @@ export async function ensureFinancePaymentReceipt(admin,user,paymentId,req){
     }).select('*').single();
     if(arce)throw arce;
     archive=arc;
+    receiptStage='asociar el PDF al pago';
     let paymentUpdate=admin.from('recursos_pagos').update({
       archivo_path:storagePath,archivo_sha256:crypto.createHash('sha256').update(pdf).digest('hex'),
       documento_verificable_id:verification.id,comprobante_generado_at:new Date().toISOString()
@@ -2175,7 +2182,7 @@ export async function ensureFinancePaymentReceipt(admin,user,paymentId,req){
       }
       throw Object.assign(new Error('No se pudo asociar el comprobante al pago.'),{status:409});
     }
-    paymentUpdated=true;
+    receiptStage='registrar auditoría del comprobante';
     await audit(admin,{
       userId:user.id,role:'recursos_monetarios',action:'finance_archive_payment_receipt',
       module:'recursos_monetarios',entity:'recursos_pagos',entityId:id,
@@ -2184,6 +2191,10 @@ export async function ensureFinancePaymentReceipt(admin,user,paymentId,req){
     });
     return saved;
   }catch(e){
+    console.error('Jaguar finance receipt failed',JSON.stringify({
+      paymentId:id,stage:receiptStage,code:e?.code||null,
+      message:String(e?.message||e||'Error').slice(0,220)
+    }));
     try{if(storagePath)await admin.storage.from('archivo-escolar').remove([storagePath]);}catch{}
     try{if(archive?.id)await admin.from('expedientes_documentales').delete().eq('id',archive.id);}catch{}
     try{if(official?.id)await admin.from('documentos_oficiales_emitidos').delete().eq('id',official.id);}catch{}

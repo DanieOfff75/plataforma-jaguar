@@ -5212,15 +5212,22 @@ function jaguarFinanceExpenseTicket(id){
 </style></head><body><button class="print" onclick="print()">Imprimir ticket</button><div class="ticket"><div class="c"><b>ITHLA</b><br><b>TICKET DE EGRESO</b><br><span class="muted">RECURSOS MONETARIOS</span></div><div class="line"></div><div class="row"><span>Folio</span><b>${esc(e.folio)}</b></div><div class="row"><span>Fecha</span><span>${esc(e.fecha_egreso||'—')}</span></div><div class="line"></div><b>${esc(e.recursos_conceptos?.nombre||'EGRESO')}</b><p>${esc(e.descripcion||'')}</p><div class="row"><span>Proveedor</span><span>${esc(e.proveedor||'—')}</span></div><div class="row"><span>Método</span><span>${esc(e.metodo_pago||'—')}</span></div><div class="row"><span>Referencia</span><span>${esc(e.referencia_pago||'—')}</span></div><div class="line"></div><div class="row total"><span>TOTAL</span><span>${financeMoney(e.importe)}</span></div><div class="line"></div><div class="c muted">Estado: ${esc(e.estado)}<br>Documento interno de Recursos Monetarios<br>Conservar junto con la comprobación del gasto.</div></div></body></html>`;
  const w=window.open('','_blank','noopener');if(!w)return toast('El navegador bloqueó la ventana del ticket.');w.document.write(html);w.document.close();
 }
-async function jaguarFinanceReceipt(id){
- const ticketWindow=window.open('about:blank','_blank');
- if(!ticketWindow){toast('Permite las ventanas emergentes para imprimir el ticket.');return;}
+async function jaguarFinanceReceipt(id,existingWindow=null){
+ const ticketWindow=existingWindow||window.open('about:blank','_blank');
+ if(!ticketWindow){toast('El navegador bloqueó la ventana del ticket. Permite las ventanas emergentes o usa “Recuperar ticket”.');return false;}
  try{
-  ticketWindow.document.write('<!doctype html><title>Jaguar · Comprobante</title><p style="font:16px sans-serif;padding:24px">Preparando comprobante archivado…</p>');
+  ticketWindow.document.open();
+  ticketWindow.document.write('<!doctype html><meta charset="utf-8"><title>Jaguar · Comprobante</title><body style="font:15px system-ui;padding:28px;color:#203349"><b>Preparando comprobante archivado…</b><p>Estamos recuperando el PDF desde el Archivo Escolar.</p></body>');
+  ticketWindow.document.close();
   const d=await api('financeReceiptUrl',{method:'POST',body:{resource:'financeReceiptUrl',data:{id}}});
-  if(!d.url)throw Error('No se pudo obtener el archivo del comprobante.');
+  if(!d.url)throw Error('El pago está registrado, pero Archivo Escolar todavía no devolvió el PDF.');
   ticketWindow.location.replace(d.url);
- }catch(e){try{ticketWindow.close()}catch{}toast(e.message)}
+  return true;
+ }catch(e){
+  try{ticketWindow.close()}catch{}
+  toast('El pago está confirmado, pero no se pudo abrir su ticket: '+e.message);
+  return false;
+ }
 }
 async function jaguarFinanceVoid(id){const motivo=prompt('Motivo de anulación:');if(!motivo?.trim())return;if(!confirm('El pago quedará anulado y el comprobante dejará de ser válido. ¿Continuar?'))return;try{await api('financeVoidPayment',{method:'POST',body:{resource:'financeVoidPayment',data:{id,motivo}}});toast('Pago anulado.');await loadPage('recursos_monetarios')}catch(e){toast(e.message)}}
 async function jaguarFinanceCancelPaymentRequest(id){const motivo=prompt('Motivo para cancelar la solicitud de pago:');if(!motivo?.trim()||motivo.trim().length<5)return;if(!confirm('La solicitud pendiente se marcará como cancelada. No se borrarán pagos ni comprobantes. ¿Continuar?'))return;try{await api('financeCancelPaymentRequest',{method:'POST',body:{resource:'financeCancelPaymentRequest',data:{id,motivo}}});toast('Solicitud de pago cancelada.');await loadPage('recursos_monetarios')}catch(e){toast(e.message)}}
