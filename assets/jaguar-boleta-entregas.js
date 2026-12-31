@@ -1,5 +1,5 @@
 (()=>{'use strict';
-let ocrWorker=null,activeData=null,photoState={boleta:false,credfront:false,credback:false,guardian:false};
+let ocrWorker=null,activeData=null,mobileCaptureTimer=null,photoState={boleta:false,credfront:false,credback:false,guardian:false};
 const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const $=id=>document.getElementById(id);
 function notify(message){if(typeof window.toast==='function')window.toast(message);else console.info(message);}
@@ -95,12 +95,73 @@ function openDelivery(studentId,groupId){
   '<div class="card"><b>3. Credencial escolar · reverso (folio y código de barras)</b><input class="input mt-2" type="file" accept="image/*" capture="environment" data-ocr="credback"><div class="text-xs opacity-70 mt-1" data-status="credback">Foto no procesada</div><div class="grid md:grid-cols-2 gap-2 mt-2"><label>Matrícula/código del reverso<input class="input mt-1" id="jbCredBackMatricula" placeholder="Código bajo el barcode"></label><label>Folio de credencial<input class="input mt-1" id="jbCredFolio" placeholder="Folio impreso en el reverso"></label></div><label class="flex gap-2 mt-2 text-sm"><input type="checkbox" id="jbCredBackConfirmed"> Confirmo que revisé el reverso de la credencial</label></div>'+
   '<div class="card"><b>4. Identificación oficial del padre, madre o tutor</b><p class="text-xs opacity-70 mt-1">'+(data.config.requiere_identificacion_acompanante!==false?'Requisito de esta jornada.':'Requisito opcional en esta jornada.')+' Fotografía la identificación oficial para revisión visual. La imagen se procesa localmente y se descarta; no se guarda el número, CURP ni fotografía.</p><label class="flex gap-2 mt-2"><input type="checkbox" id="jbGuardianPresent"> Acudió padre, madre o tutor</label><input class="input mt-2" type="file" accept="image/*" capture="environment" data-ocr="guardian"><div class="text-xs opacity-70 mt-1" data-status="guardian">Identificación no revisada</div><div class="grid md:grid-cols-2 gap-2 mt-2"><label>Nombre del acompañante<input class="input mt-1" id="jbGuardianName" maxlength="120" placeholder="Nombre completo"></label><label>Parentesco<select class="input mt-1" id="jbGuardianRelation"><option value="">Selecciona</option><option>Padre</option><option>Madre</option><option>Tutor legal</option><option>Abuelo/a autorizado</option><option>Otro autorizado</option></select></label><label class="md:col-span-2">Tipo de identificación<select class="input mt-1" id="jbGuardianDocumentType"><option value="">Selecciona</option><option>INE/IFE</option><option>Pasaporte</option><option>Licencia de conducir</option><option>Cédula profesional</option><option>Otra identificación oficial</option></select></label></div><label class="flex gap-2 mt-2 text-sm"><input type="checkbox" id="jbGuardianChecked"> Confirmo que la fotografía coincide con la identificación física y que verifiqué a la persona que recibe la boleta</label></div>'+
   '<label class="block">Observaciones (opcional)<textarea class="input mt-1" id="jbDeliveryNotes" rows="2" maxlength="500"></textarea></label>'+
+  '<div class="card"><div class="flex flex-wrap items-center justify-between gap-2"><div><b>Captura asistida desde teléfono</b><p class="text-xs opacity-70">Escanea el QR para capturar documentos desde el móvil y recibir los datos aquí.</p></div><button class="btn" type="button" id="jbStartMobileCapture">Vincular teléfono</button></div><div id="jbMobileCaptureResult" class="mt-3" hidden></div></div>'+
   '<div class="flex flex-wrap justify-end gap-2"><button class="btn" type="button" onclick="jaguarBoletaDeliveryClose()">Cancelar</button><button class="btn primary" type="button" id="jbConfirmDelivery">Confirmar entrega</button></div></div></div>';
   document.body.insertAdjacentHTML('beforeend',modal);
   const root=$('jbDeliveryModal');
   root.querySelectorAll('[data-ocr]').forEach(input=>input.addEventListener('change',()=>processPhoto(input,student)));
   $('jbConfirmDelivery').addEventListener('click',()=>submitDelivery(student,groupId));
+  $('jbStartMobileCapture').addEventListener('click',()=>startMobileCapture(student,groupId));
 }
+
+async function mobileCaptureApi(body=null,sessionId=''){
+ const auth=await window.ithlaNexoAuth?.();if(!auth?.token||!auth?.sid)throw Error('Tu sesión terminó. Inicia sesión nuevamente.');
+ const url='/api/boleta-capture'+(sessionId?'?sessionId='+encodeURIComponent(sessionId):'');
+ const response=await fetch(url,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+auth.token,'X-ITHLA-Session':auth.sid,...(body?{'Content-Type':'application/json'}:{})},cache:'no-store',...(body?{body:JSON.stringify(body)}:{})});
+ const data=await response.json().catch(()=>({}));if(!response.ok||!data.ok)throw Object.assign(Error(data.error||'No se pudo completar la captura móvil.'),{status:response.status});return data.data;
+}
+async function startMobileCapture(student,groupId){
+ const box=$('jbMobileCaptureResult'),button=$('jbStartMobileCapture');if(!box||!button)return;
+ button.disabled=true;box.hidden=false;box.innerHTML='<p class="text-sm">Creando enlace temporal seguro…</p>';
+ try{
+  const session=await mobileCaptureApi({action:'create',config_id:activeData.config.id,grupo_id:groupId,alumno_id:student.id});
+  box.innerHTML='<div class="flex flex-wrap items-center gap-3"><div id="jbMobileQr" class="rounded-xl p-2 bg-white text-slate-900"></div><div class="min-w-0 flex-1"><b>Escanea con la cámara del teléfono</b><p class="text-xs opacity-70">El enlace vence en 10 minutos y solo admite un envío.</p><input id="jbMobileUrl" class="input w-full mt-2" readonly></div></div><div id="jbMobileStatus" class="mt-3 text-sm" aria-live="polite">Esperando la captura del teléfono…</div>';
+  $('jbMobileUrl').value=session.mobileUrl;
+  try{const qr=await import('https://cdn.jsdelivr.net/npm/qrcode@1.5.4/+esm');const img=document.createElement('img');img.alt='QR temporal para captura documental móvil';img.width=190;img.height=190;img.src=await qr.toDataURL(session.mobileUrl,{width:380,margin:2,errorCorrectionLevel:'M'});$('jbMobileQr').replaceChildren(img);}catch{$('jbMobileQr').textContent='QR no disponible';}
+  const copy=document.createElement('button');copy.type='button';copy.className='btn mt-2';copy.textContent='Copiar enlace móvil';copy.onclick=async()=>{try{await navigator.clipboard.writeText(session.mobileUrl);notify('Enlace temporal copiado.');}catch{notify('Copia el enlace desde el campo de texto.');}};box.append(copy);
+  pollMobileCapture(session.sessionId,student);
+ }catch(e){box.innerHTML='<p class="text-sm text-rose-500">✕ '+esc(e.message)+'</p>';}
+ finally{button.disabled=false;}
+}
+function normalizeDeliveryText(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9 ]/g,' ').replace(/\s+/g,' ').trim();}
+async function pollMobileCapture(sessionId,student){
+ if(mobileCaptureTimer)clearTimeout(mobileCaptureTimer);
+ try{
+  const d=await mobileCaptureApi(null,sessionId);
+  if(d.estado==='submitted'&&d.capture_payload){
+   const p=d.capture_payload;
+   $('jbBoletaFolio').value=p.boleta_folio||$('jbBoletaFolio').value;
+   $('jbBoletaMatricula').value=p.boleta_matricula||$('jbBoletaMatricula').value;
+   $('jbBoletaNombre').value=p.boleta_nombre||$('jbBoletaNombre').value;
+   $('jbCredMatricula').value=p.credencial_matricula||$('jbCredMatricula').value;
+   $('jbCredNombre').value=p.credencial_nombre||$('jbCredNombre').value;
+   $('jbCredBackMatricula').value=p.credencial_codigo_matricula||$('jbCredBackMatricula').value;
+   $('jbCredFolio').value=p.credencial_folio||$('jbCredFolio').value;
+   $('jbGuardianName').value=p.acompanante_nombre||$('jbGuardianName').value;
+   $('jbGuardianRelation').value=p.acompanante_parentesco||$('jbGuardianRelation').value;
+   $('jbGuardianDocumentType').value=p.acompanante_documento_tipo||$('jbGuardianDocumentType').value;
+   $('jbGuardianPresent').checked=p.acompanante_presente===true;
+   $('jbBoletaConfirmed').checked=p.confirmations?.boleta===true;
+   $('jbBoletaRetirada').checked=p.confirmations?.retired===true;
+   $('jbCredFrontConfirmed').checked=p.confirmations?.credfront===true;
+   $('jbCredBackConfirmed').checked=p.confirmations?.credback===true;
+   $('jbGuardianChecked').checked=p.confirmations?.guardian===true;
+   photoState={...photoState,...p.photoState};
+   const expected=normalizeDeliveryText(student.matricula),observed=[p.boleta_matricula,p.credencial_matricula,p.credencial_codigo_matricula].map(normalizeDeliveryText).filter(Boolean);
+   const mismatch=observed.some(v=>v!==expected);
+   const nameExpected=normalizeDeliveryText(student.nombre_completo),nameObserved=[p.boleta_nombre,p.credencial_nombre].map(normalizeDeliveryText).filter(Boolean);
+   const nameMismatch=nameObserved.some(v=>!v.includes(nameExpected)&&!nameExpected.includes(v));
+   const status=$('jbMobileStatus');
+   if(mismatch||nameMismatch){status.innerHTML='<div class="rounded-xl border border-amber-400/50 bg-amber-500/10 p-3"><b class="text-amber-600">! Captura recibida; requiere revisión</b><p class="text-xs mt-1">Se detectó una posible diferencia entre matrícula o nombre. Compara los documentos físicos antes de confirmar.</p></div>';}
+   else{status.innerHTML='<div class="rounded-xl border border-emerald-400/50 bg-emerald-500/10 p-3"><b class="text-emerald-600">✓ Datos recibidos correctamente</b><p class="text-xs mt-1">Los campos se trasladaron al formulario. Revisa los documentos y confirma la entrega desde esta computadora.</p></div>';}
+   $('jbStartMobileCapture').textContent='Volver a vincular teléfono';return;
+  }
+  if(['expired','cancelled','consumed'].includes(d.estado)){const status=$('jbMobileStatus');if(status)status.innerHTML='<b class="text-rose-500">✕ La sesión terminó. Genera un nuevo QR.</b>';return;}
+  const status=$('jbMobileStatus');if(status)status.textContent='Esperando la captura del teléfono…';
+  mobileCaptureTimer=setTimeout(()=>pollMobileCapture(sessionId,student),1800);
+ }catch(e){const status=$('jbMobileStatus');if(status)status.innerHTML='<b class="text-amber-600">! '+esc(e.message)+'</b>';mobileCaptureTimer=setTimeout(()=>pollMobileCapture(sessionId,student),3500);}
+}
+
 async function getWorker(){
   if(!window.Tesseract){
     await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js';script.onload=resolve;script.onerror=()=>reject(Error('No se pudo cargar el motor OCR. Puedes corregir los campos manualmente.'));document.head.appendChild(script);});
@@ -205,7 +266,7 @@ function printReceipt(d){
   if(!w){notify('El navegador bloqueó la ventana de impresión. Permite ventanas emergentes para imprimir el acuse.');return;}
   w.document.open();w.document.write(r.html);w.document.close();w.focus();setTimeout(()=>w.print(),350);
 }
-function closeModal(){$('jbDeliveryModal')?.remove();}
+function closeModal(){if(mobileCaptureTimer)clearTimeout(mobileCaptureTimer);mobileCaptureTimer=null;$('jbDeliveryModal')?.remove();}
 function printStoredReceipt(id){const d=activeData?.deliveries?.find(x=>Number(x.id)===Number(id));if(!d){notify('No se encontró el acuse solicitado.');return;}printReceipt(d);}
 function closeReceipt(){lastReceipt=null;$('jbReceiptModal')?.remove();}
 function printLastReceipt(){if(lastReceipt)printReceipt(lastReceipt);}
