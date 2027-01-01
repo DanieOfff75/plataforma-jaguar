@@ -4619,31 +4619,37 @@ function jaguarArchiveStudentNameParts(student){
  const raw=String(student?.nombre_completo||student?.nombre||'').replace(/\s+/g,' ').trim();
  const paternal=String(student?.apellido_paterno||student?.primer_apellido||'').trim();
  const maternal=String(student?.apellido_materno||student?.segundo_apellido||'').trim();
- const given=String(student?.nombres||student?.nombre_s||student?.nombres_pila||'').trim();
- if(paternal||maternal)return [paternal,maternal,given||raw];
- if(raw.includes(',')){
-  const [surnameBlock,...givenParts]=raw.split(',');
-  const surnames=surnameBlock.trim().split(/\s+/).filter(Boolean);
-  return [surnames[0]||'',surnames.slice(1).join(' '),givenParts.join(' ').trim()];
+ let given=String(student?.nombres||student?.nombre_s||student?.nombres_pila||'').trim();
+ if(paternal||maternal){
+  if(!given&&raw){
+   let remaining=raw;
+   for(const surname of [paternal,maternal].filter(Boolean)){
+    const at=remaining.toLocaleLowerCase('es-MX').indexOf(surname.toLocaleLowerCase('es-MX'));
+    if(at>=0)remaining=remaining.slice(0,at)+' '+remaining.slice(at+surname.length);
+   }
+   given=remaining.replace(/\s+/g,' ').trim();
+  }
+  return [paternal,maternal,given];
  }
- // En Jaguar el nombre completo registrado sigue el formato:
- // apellido paterno + apellido materno + nombre(s). No invertirlo como si fuera nombre primero.
- const words=raw.split(/\s+/).filter(Boolean);
- if(words.length<2)return [raw,'',''];
  const particles=new Set(['DE','DEL','LA','LAS','LOS','SAN','SANTA','VAN','VON','DA','DAS','DOS','DI','DU']);
- const takeSurname=start=>{
+ const takeSurname=(words,start)=>{
   let i=start;
   while(i<words.length&&particles.has(words[i].toLocaleUpperCase('es-MX')))i++;
   if(i<words.length)i++;
-  while(i<words.length&&particles.has(words[i].toLocaleUpperCase('es-MX'))){
-   i++;
-   if(i<words.length)i++;
-  }
   return {value:words.slice(start,i).join(' '),next:i};
  };
- const first=takeSurname(0);
+ if(raw.includes(',')){
+  const [surnameBlock,...givenParts]=raw.split(',');
+  const words=surnameBlock.trim().split(/\s+/).filter(Boolean);
+  const first=takeSurname(words,0),second=takeSurname(words,first.next);
+  return [first.value,second.value,givenParts.join(' ').trim()];
+ }
+ // Convención institucional: apellido paterno + apellido materno + nombre(s).
+ const words=raw.split(/\s+/).filter(Boolean);
+ if(words.length<2)return [raw,'',''];
+ const first=takeSurname(words,0);
  if(first.next>=words.length)return [first.value,'',''];
- const second=takeSurname(first.next);
+ const second=takeSurname(words,first.next);
  return [first.value,second.value,words.slice(second.next).join(' ')];
 }
 function jaguarArchiveStudentCompare(a,b){
@@ -4820,7 +4826,7 @@ async function jaguarExcelenciaPreview(){
     box.innerHTML=`<div class="flex flex-wrap justify-between gap-3"><div><h3>Resultados del periodo · ${esc(rows.period?.nombre||'')}</h3><p class="text-sm mt-1" style="color:var(--j-muted)">${rows.total} revisados · ${rows.eligible} elegibles · ${rows.pending} con materias incompletas</p></div><button class="btn primary" onclick="jaguarExcelenciaCreate()">Crear generación para revisión</button></div>
       <label class="block mt-3 text-sm">Buscar alumno por nombre o matrícula<input id="jex-search" class="input mt-1" placeholder="Nombre o matrícula…" oninput="jaguarExcelenciaFilter(this.value)"></label>
       <div class="scroll mt-3"><table class="table"><thead><tr><th></th><th>Puesto</th><th>Alumno</th><th>Matrícula</th><th>Grupo</th><th>Promedio exacto</th><th>Estado</th></tr></thead><tbody>${window._jaguarExcelenciaRows.map(x=>`<tr data-search="${esc((jaguarArchiveStudentDisplayName({nombre_completo:x.nombre})+' '+(x.matricula||'')).toLocaleLowerCase('es-MX'))}"><td>${x.elegible?`<input type="checkbox" class="jex-student" value="${Number(x.studentId)}">`:''}</td><td>${x.puesto?x.puesto+'°':'—'}</td><td><b>${esc(jaguarArchiveStudentDisplayName({nombre_completo:x.nombre}))}</b></td><td>${esc(x.matricula||'—')}</td><td>${esc(x.grupo)}</td><td>${x.promedio===null?'—':fmt(x.promedio)}</td><td><span class="chip">${x.elegible?'Elegible':x.completas?'No alcanza mínimo':'Incompleto'}</span></td></tr>`).join('')||'<tr><td colspan="7">Sin alumnos en este alcance.</td></tr>'}</tbody></table></div>
-      <p class="text-xs mt-3" style="color:var(--j-muted)">Si no marcas alumnos, la generación incluye a todos los alumnos elegibles del alcance. Los empates comparten puesto y el siguiente lugar conserva la posición ordinal (1, 1, 3).</p>`;
+      <p class="text-xs mt-3" style="color:var(--j-muted)">Si no marcas alumnos, la generación incluye a todos los alumnos elegibles del alcance. Los empates comparten puesto y el siguiente lugar conserva la secuencia consecutiva (1, 1, 2).</p>`;
   }catch(e){box.innerHTML=`<p class="text-sm" style="color:#D97757">${esc(e.message||'No se pudo consultar la clasificación.')}</p>`;}
 }
 async function jaguarExcelenciaDiplomas(id,format='zip'){
