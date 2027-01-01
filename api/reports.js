@@ -700,8 +700,9 @@ async function credentialPdf(admin,id,req=null){
   }catch(e){await deleteVerifiableDocument(admin,verification.id);throw e;}
 }
 
-async function boletaPdf(admin,id,req=null,actor=null){
-  const cycle=await activeCycle(admin);
+async function boletaPdf(admin,id,req=null,actor=null,requestedPeriodId=null){
+  let cycle=await activeCycle(admin);
+  if(requestedPeriodId){const {data:selectedPeriod,error}=await admin.from('periodos_escolares').select('id,ciclo_escolar').eq('id',Number(requestedPeriodId)).maybeSingle();if(error)throw error;if(!selectedPeriod)throw Object.assign(Error('El periodo histórico solicitado no existe.'),{status:404});cycle=String(selectedPeriod.ciclo_escolar||'');}
   let historical=null;
   try{await requireLegacyReportCompatible(admin,id,cycle);}catch(e){
     if(e.status!==409||!actor)throw e;
@@ -739,7 +740,8 @@ async function boletaPdf(admin,id,req=null,actor=null){
   // not a final accreditation and can display marks without a reconciled calendar.
   const provisional=!historical;
   const scope=historical?{periods:legacyPeriodScope(periodsQ.data||[],cycle),calendarValid:true}:provisionalPeriodScope(periodsQ.data||[],cycle);
-  const {periods,calendarValid}=scope;
+  let {periods,calendarValid}=scope;
+  if(requestedPeriodId){const selected=(periodsQ.data||[]).find(p=>Number(p.id)===Number(requestedPeriodId));if(!selected)throw Object.assign(Error('El periodo solicitado no pertenece al ciclo escolar del alumno.'),{status:409});periods=[selected];}
   if(!Number.isInteger(gradesQ.count)||gradesQ.count!==(gradesQ.data||[]).length)throw Object.assign(Error('Consulta de notas incompleta. Se requiere conciliación.'),{status:409});
   const groupMatterScope=(groupSubjectsQ.data||[]).map(g=>g.id);
   if(!groupMatterScope.length)throw Object.assign(Error('No hay materias vigentes conciliadas.'),{status:409});
@@ -767,6 +769,7 @@ async function boletaPdf(admin,id,req=null,actor=null){
   }
   for(const g of gradesQ.data||[]){
     if(g.periodos_escolares?.ciclo_escolar!==cycle) continue;
+    if(requestedPeriodId&&Number(g.periodo_id)!==Number(requestedPeriodId))continue;
     const sid=g.grupo_materias?.materia_id||g.grupo_materia_id;
     const name=g.grupo_materias?.materias?.nombre||'Materia';
     // Reglas del formato aprobado: estas áreas no se imprimen en la boleta oficial.
@@ -1048,4 +1051,4 @@ export default async function handler(req,res){try{if(req.method!=='POST')return
   }
   const photo=await readCredentialPhoto(adminClient,alumnoId);
   return res.status(200).json({ok:true,data:{registered:!!photo,photo_base64:photo?photo.toString('base64'):null}});
-}if(b.action==='student_credential'){if(profile.rol!=='servicios_estudiantiles')return res.status(403).json({ok:false,error:'Solo Servicios Estudiantiles puede tramitar y generar credenciales.'});const alumnoId=Number(b.alumno_id||0);if(!alumnoId)return res.status(400).json({ok:false,error:'Alumno no válido.'});return res.status(200).json({ok:true,...await credentialPdf(adminClient,alumnoId,req)});}if(b.action==='student_boleta_admin'){if(!['control_escolar','control','direccion_escolar'].includes(profile.rol))return res.status(403).json({ok:false,error:'Solo Control Escolar o Dirección puede generar la boleta de otro alumno.'});const alumnoId=Number(b.alumno_id||0);if(!alumnoId)return res.status(400).json({ok:false,error:'Alumno no válido.'});return res.status(200).json({ok:true,...await boletaPdf(adminClient,alumnoId,req,user.id)});}return res.status(400).json({ok:false,error:'Acción de PDF no reconocida.'});}catch(e){return res.status(e.status||500).json({ok:false,error:e.message||'Error generando PDF.'});}}
+}if(b.action==='student_credential'){if(profile.rol!=='servicios_estudiantiles')return res.status(403).json({ok:false,error:'Solo Servicios Estudiantiles puede tramitar y generar credenciales.'});const alumnoId=Number(b.alumno_id||0);if(!alumnoId)return res.status(400).json({ok:false,error:'Alumno no válido.'});return res.status(200).json({ok:true,...await credentialPdf(adminClient,alumnoId,req)});}if(b.action==='student_boleta_admin'){if(!['control_escolar','control','direccion_escolar'].includes(profile.rol))return res.status(403).json({ok:false,error:'Solo Control Escolar o Dirección puede generar la boleta de otro alumno.'});const alumnoId=Number(b.alumno_id||0);if(!alumnoId)return res.status(400).json({ok:false,error:'Alumno no válido.'});return res.status(200).json({ok:true,...await boletaPdf(adminClient,alumnoId,req,user.id,b.periodo_id||null)});}return res.status(400).json({ok:false,error:'Acción de PDF no reconocida.'});}catch(e){return res.status(e.status||500).json({ok:false,error:e.message||'Error generando PDF.'});}}
