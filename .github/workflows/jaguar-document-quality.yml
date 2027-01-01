@@ -1,0 +1,31 @@
+name: Jaguar document quality checks
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  document-quality:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install PDF renderer
+        run: npm install --no-save --no-package-lock pdf-lib
+      - name: Check server and PDF renderer syntax
+        run: node --check api/reports.js && node --check lib/boleta_visual15.js && node --check lib/jaguar_excelencia_diploma.js
+      - name: Test cumulative bulk boleta rules
+        run: node --test tests/jaguar_bulk_boleta_order.test.mjs
+      - name: Test institutional diploma PDFs
+        run: node --test tests/jaguar_excelencia_diploma.test.mjs
