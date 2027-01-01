@@ -4771,7 +4771,7 @@ async function jaguarExcelenciaDiplomas(id,format='zip'){
         if(!bytes.length)throw Error('PDF vacío.');
         files.push({student,filename:r.filename||('Reconocimiento-'+student.matricula+'.pdf'),bytes});
       }catch(e){failures.push({student,error:e.message||'Error desconocido'});}
-      notice?.update('pending','Emitiendo reconocimientos',\`\${i+1} de \${rows.length} procesados · \${files.length} listos · \${failures.length} pendientes.\`);
+      notice?.update('pending','Emitiendo reconocimientos',(i+1)+' de '+rows.length+' procesados · '+files.length+' listos · '+failures.length+' pendientes.');
     }
     if(!files.length)throw Error('No se pudo emitir ningún diploma. '+failures.slice(0,3).map(x=>x.student.matricula+': '+x.error).join(' | '));
     if(format==='zip'){
@@ -4785,7 +4785,7 @@ async function jaguarExcelenciaDiplomas(id,format='zip'){
       const bytes=await merged.save(),blob=new Blob([bytes],{type:'application/pdf'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='ITHLA-Reconocimientos-'+String(g.folio||id)+'.pdf';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),15000);
     }
     window.__operationFeedbackMuted=false;
-    notice?.update('success','Reconocimientos listos',\`\${files.length} diploma(s) emitidos con folio y QR.\${failures.length?' '+failures.length+' alumno(s) quedaron pendientes.':''}\`);
+    notice?.update('success','Reconocimientos listos',files.length+' diploma(s) emitidos con folio y QR.'+(failures.length?' '+failures.length+' alumno(s) quedaron pendientes.':''));
     if(failures.length)console.warn('Diplomas pendientes',failures);
     await jaguarArchiveOpen('excelencia');
   }catch(e){window.__operationFeedbackMuted=false;notice?.update('error','No se pudieron emitir los diplomas',e.message||'Error de emisión.');toast(e.message||'No se pudieron emitir los diplomas.');}
