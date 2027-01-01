@@ -33,4 +33,7 @@ test('la generación masiva procesa boletas concurrentemente y evita comprimir P
  assert.match(ui,/Math\.min\(5,students\.length\)/);
  assert.match(ui,/await Promise\.all\(Array\.from\(\{length:Math\.min\(5,students\.length\)\}/);
  assert.match(ui,/compression:'STORE'/);
+ assert.match(ui,/function jaguarArchiveDocumentCompare/);
+ assert.match(ui,/\.sort\(jaguarArchiveDocumentCompare\)/);
+ assert.match(ui,/await Promise\.all\(Array\.from\(\{length:Math\.min\(5,docs\.length\)\}/);
 });
