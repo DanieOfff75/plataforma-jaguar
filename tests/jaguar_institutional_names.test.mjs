@@ -38,3 +38,7 @@ test('los empates comparten puesto sin saltar lugares posteriores',()=>{
   assert.deepEqual(ranked.map(x=>x.puesto),[1,1,2,2,3,4]);
   assert.deepEqual(ranked.slice(0,2).map(x=>x.nombre),['GUTIERREZ JUAREZ ANA','ZAMORA LOPEZ ZOE']);
 });
+
+test('reconoce apellidos compuestos con partículas sin mezclar ambos apellidos',()=>{
+  assert.deepEqual(studentNameParts({nombre_completo:'DE LA CRUZ DEL RIO JUAN'}),['DE LA CRUZ','DEL RIO','JUAN']);
+});
