@@ -4593,7 +4593,7 @@ async function jaguarArchiveBulkDownloadsModule(){
   const sortedPeriods=(periodRows||[]).slice().sort((a,b)=>String(b.ciclo_escolar).localeCompare(String(a.ciclo_escolar))||Number(b.numero_periodo)-Number(a.numero_periodo));
   const initialCandidates=sortedPeriods[0]?await api('archiveHistoricalBoletaCandidates',{period_id:sortedPeriods[0].id}):{students:[]};
   window._jaguarBulkArchiveRows=eligible;
-  window._jaguarBulkStudents=initialCandidates.students||[];
+  window._jaguarBulkStudents=(initialCandidates.students||[]).slice().sort(jaguarArchiveStudentCompare);
   const periodOptions=sortedPeriods.map(p=>'<option value="'+Number(p.id)+'">'+esc(p.ciclo_escolar)+' · '+esc(p.nombre||('Periodo '+p.numero_periodo))+'</option>').join('');
   const studentGroups=[...new Set(window._jaguarBulkStudents.map(x=>x.grupos?.clave).filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),'es'));
   const groupOptions=studentGroups.map(g=>'<option value="'+esc(g)+'">'+esc(g)+'</option>').join('');
@@ -4616,6 +4616,38 @@ async function jaguarArchiveBulkDownloadsModule(){
     '</div>'
   ].join('');
 }
+function jaguarArchiveStudentNameParts(student){
+ const raw=String(student?.nombre_completo||student?.nombre||'').replace(/\\s+/g,' ').trim();
+ const paternal=String(student?.apellido_paterno||student?.primer_apellido||'').trim();
+ const maternal=String(student?.apellido_materno||student?.segundo_apellido||'').trim();
+ const given=String(student?.nombres||student?.nombre_s||student?.nombres_pila||'').trim();
+ if(paternal||maternal)return [paternal,maternal,given||raw];
+ if(raw.includes(',')){
+  const [surnameBlock,...givenParts]=raw.split(',');
+  const surnames=surnameBlock.trim().split(/\\s+/).filter(Boolean);
+  return [surnames[0]||'',surnames.slice(1).join(' '),givenParts.join(' ').trim()];
+ }
+ const words=raw.split(/\\s+/).filter(Boolean);
+ if(words.length===2)return [words[1],'',words[0]];
+ if(words.length<2)return [raw,'',''];
+ const particles=new Set(['DE','DEL','LA','LAS','LOS','SAN','SANTA','VAN','VON','DA','DOS']);
+ const peel=()=>{
+  const group=[words.pop()];
+  while(words.length&&particles.has(words[words.length-1].toLocaleUpperCase('es-MX'))){
+   const part=words.pop();group.unshift(part);
+   if(['LA','LAS','LOS'].includes(part.toLocaleUpperCase('es-MX'))&&words.length&&words[words.length-1].toLocaleUpperCase('es-MX')==='DE')group.unshift(words.pop());
+  }
+  return group.join(' ');
+ };
+ const maternalSurname=peel();
+ const paternalSurname=words.length?peel():maternalSurname;
+ return [paternalSurname,paternalSurname===maternalSurname?'':maternalSurname,words.join(' ')];
+}
+function jaguarArchiveStudentCompare(a,b){
+ const A=jaguarArchiveStudentNameParts(a),B=jaguarArchiveStudentNameParts(b);
+ for(let i=0;i<3;i++){const cmp=String(A[i]||'').localeCompare(String(B[i]||''),'es-MX',{sensitivity:'base',numeric:true});if(cmp)return cmp;}
+ return String(a?.matricula||'').localeCompare(String(b?.matricula||''),'es-MX',{sensitivity:'base',numeric:true});
+}
 function jaguarArchiveBulkStudentRowsHtml(rows){
  return (rows||[]).map(x=>{
   const conflict=!!x.grupo_historico_conflictivo;
@@ -4627,7 +4659,7 @@ async function jaguarArchiveBulkLoadHistoricalCandidates(){
  const periodId=Number(document.getElementById('jab-period')?.value||0);if(!periodId)return;
  const body=document.getElementById('jab-students');if(body)body.innerHTML='<tr><td colspan="5">Consultando alumnos y grupos históricos…</td></tr>';
  try{
-  const result=await api('archiveHistoricalBoletaCandidates',{period_id:periodId});window._jaguarBulkStudents=result.students||[];
+  const result=await api('archiveHistoricalBoletaCandidates',{period_id:periodId});window._jaguarBulkStudents=(result.students||[]).slice().sort(jaguarArchiveStudentCompare);
   const groups=[...new Set(window._jaguarBulkStudents.map(x=>x.grupos?.clave).filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),'es'));
   const grades=[...new Set(window._jaguarBulkStudents.map(x=>Number(x.grupos?.grado)).filter(Boolean))].sort((a,b)=>a-b);
   const select=document.getElementById('jab-student-group');if(select)select.innerHTML='<option value="">Todos los grupos</option>'+groups.map(g=>'<option value="'+esc(g)+'">'+esc(g)+'</option>').join('');
@@ -4645,7 +4677,7 @@ function jaguarArchiveBulkStudentFilter(){
 function jaguarArchiveBulkStudentSelect(value){jaguarArchiveBulkStudentVisible().forEach(r=>{const x=r.querySelector('.jab-student-item');if(x)x.checked=!!value;});jaguarArchiveBulkStudentFilter();}
 async function jaguarArchiveBulkGenerateBoletas(format){
  const visible=jaguarArchiveBulkStudentVisible(),selected=[...document.querySelectorAll('.jab-student-item:checked')].filter(x=>x.closest('tr')?.style.display!=='none').map(x=>Number(x.value));
- const ids=selected.length?selected:visible.map(x=>Number(x.dataset.id));const students=(window._jaguarBulkStudents||[]).filter(x=>ids.includes(Number(x.id)));
+ const ids=selected.length?selected:visible.map(x=>Number(x.dataset.id));const students=(window._jaguarBulkStudents||[]).filter(x=>ids.includes(Number(x.id))).sort(jaguarArchiveStudentCompare);
  const periodId=Number(document.getElementById('jab-period')?.value||0);if(!periodId)return toast('Selecciona el periodo histórico.');
  if(!students.length)return toast('No hay alumnos en el alcance seleccionado.');
  if(!confirm('Se generarán '+students.length+' boleta(s) del periodo seleccionado. Los documentos se guardarán en un '+(format==='zip'?'ZIP':'PDF compilado')+'. ¿Continuar?'))return;
