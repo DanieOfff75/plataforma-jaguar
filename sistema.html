@@ -4510,7 +4510,7 @@ async function jaguarArchiveModule(section='expedientes',kind='',ownerId=0){
   const canManage=!isPlanningSection && archiveOnly;
   const managers=['archivo_escolar'];
   let dashboard=null;try{if(canManage)dashboard=await api('archiveDashboard')}catch{}
-  const tabs=isPlanningSection&&!canManage?[['planeaciones','📝 Planeaciones docentes']]:canManage?[['expedientes','📁 Expedientes'],['historial','🧾 Historial escolar'],['documentos','📚 Documentos'],['documentos_oficiales','📄 Documentos oficiales'],['oficios_firma','✍️ Oficios por firmar'],['solicitudes','📨 Solicitudes de transparencia'],['retencion','🗄️ Retención documental'],['accesos','🔐 Accesos'],['reclamos','⚖️ Reclamos'],['planeaciones','📝 Planeaciones']]:S.role==='docente'?[['planeaciones','📝 Planeaciones']]:[['reclamos','⚖️ Reclamos'],['planeaciones','📝 Planeaciones']];
+  const tabs=isPlanningSection&&!canManage?[['planeaciones','📝 Planeaciones docentes']]:canManage?[['expedientes','📁 Expedientes'],['historial','🧾 Historial escolar'],['documentos','📚 Documentos'],['excelencia','🏅 Excelencia académica'],['documentos_oficiales','📄 Documentos oficiales'],['oficios_firma','✍️ Oficios por firmar'],['solicitudes','📨 Solicitudes de transparencia'],['retencion','🗄️ Retención documental'],['accesos','🔐 Accesos'],['reclamos','⚖️ Reclamos'],['planeaciones','📝 Planeaciones']]:S.role==='docente'?[['planeaciones','📝 Planeaciones']]:[['reclamos','⚖️ Reclamos'],['planeaciones','📝 Planeaciones']];
   const nav=tabs.map(([id,label])=>`<button class="btn ${section===id?'primary':''}" onclick="jaguarArchiveOpen('${id}')">${label}</button>`).join('');
   const stats=dashboard?`<div class="grid md:grid-cols-3 lg:grid-cols-6 gap-3">${[['Alumnos archivados',dashboard.alumnos_archivados],['Docentes archivados',dashboard.docentes_archivados],['Documentos',dashboard.documentos],['Accesos pendientes',dashboard.solicitudes_acceso_pendientes],['Reclamos pendientes',dashboard.reclamos_pendientes],['Planeaciones pendientes',dashboard.planeaciones_pendientes]].map(x=>`<div class="card"><small>${esc(x[0])}</small><div class="metric mt-1">${Number(x[1]||0)}</div></div>`).join('')}</div>`:'';
   let body='';
@@ -4538,6 +4538,7 @@ async function jaguarArchiveModule(section='expedientes',kind='',ownerId=0){
     body=`<div class="card"><div class="flex flex-col lg:flex-row lg:justify-between gap-3"><div><h3>📚 Índice documental</h3><p class="text-sm text-[#A9BAC8] mt-1">Cada versión se conserva como registro independiente; los archivos se alojan en Storage privado. Los documentos confidenciales pueden mostrar solo metadatos hasta que se autorice el acceso.</p></div><div class="flex flex-wrap gap-2">${canUpload?'<button class="btn primary" onclick="jaguarArchiveUploadModal()">＋ Registrar documento</button>':''}${kind?`<button class="btn" onclick="jaguarArchiveOpen('documentos')">Ver todos</button>`:''}</div></div><div class="scroll mt-4"><table class="table"><thead><tr><th>Expediente</th><th>Título</th><th>Retención</th><th>Versión</th><th>Confidencialidad</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>${filtered.map(r=>{const ex=r.expediente||{};const label=r.tipo_expediente==='alumno'?`${ex.nombre_completo||'Alumno'} · ${ex.matricula||''}`:r.tipo_expediente==='docente'?`${ex.nombre_completo||'Docente'} · ${ex.numero_empleado||''}`:'Institucional';const action=r.puede_consultar?(r.archivo_path?`<button class="btn" onclick="jaguarArchiveOpenDoc(${Number(r.id)})">🔎 Abrir</button>`:'<span class="text-xs text-[#8FA3B5]">Registro sin archivo</span>'):r.puede_solicitar_acceso?`<button class="btn primary" onclick="jaguarArchiveRequestAccess(${Number(r.id)})">🔐 Solicitar acceso</button>`:'<span class="text-xs text-[#8FA3B5]">Sin acceso</span>';const adminActions=canManage&&r.estado!=='anulado'&&r.estado!=='cerrado'?`<button class="btn" onclick="jaguarArchiveChangeStatus(${Number(r.id)},'cerrado')">Cerrar</button><button class="btn danger" onclick="jaguarArchiveChangeStatus(${Number(r.id)},'anulado')">Anular</button>`:'';return `<tr><td>${esc(label)}</td><td><b>${esc(r.titulo)}</b><div class="text-xs text-[#8FA3B5]">${esc(r.folio||'Sin folio')}</div></td><td>${esc(r.codigo_retencion||'—')}</td><td>v${esc(r.version)}</td><td><span class="chip">${esc(r.confidencialidad)}</span></td><td>${esc(r.estado)}</td><td class="flex flex-wrap gap-2">${action}${adminActions}</td></tr>`}).join('')||'<tr><td colspan="7">No hay documentos registrados.</td></tr>'}</tbody></table></div></div>`;
     }
   }
+  if(section==='excelencia'){ body=await jaguarExcelenciaPanel(); }
   if(section==='documentos_oficiales'){
     body=await jaguarOfficialDocumentsModule();
   }
@@ -4582,6 +4583,50 @@ async function jaguarArchiveModule(section='expedientes',kind='',ownerId=0){
   return `<div class="space-y-5"><div class="card"><div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3"><div><span class="chip">${isPlanningSection?esc((labels[S.role]||'GESTIÓN ACADÉMICA').toUpperCase()):'ARCHIVO ESCOLAR'}</span><h2 class="text-2xl font-extrabold mt-3">${isPlanningSection?'📝 Seguimiento de planeaciones docentes':'📁 Expedientes y trazabilidad documental'}</h2><p class="text-sm mt-2" style="color:var(--j-muted)">${isPlanningSection?'Consulta, versión y revisión de planeaciones. Los documentos originales y sus archivos adjuntos se mantienen protegidos.':'Custodia, versiones, acceso controlado y seguimiento académico. El sistema conserva históricos y no elimina expedientes automáticamente.'}</p></div><div class="flex flex-wrap gap-2">${nav}</div></div></div>${stats}${body}</div>`;
 }
 
+
+async function jaguarExcelenciaPanel(){
+  const [periods,groups,history]=await Promise.all([api('periods'),api('groups'),api('archiveAcademicGenerations')]);
+  const periodOptions=(periods||[]).slice().sort((a,b)=>String(b.ciclo_escolar).localeCompare(String(a.ciclo_escolar))||Number(b.numero_periodo)-Number(a.numero_periodo)).map(p=>`<option value="${Number(p.id)}">${esc(p.ciclo_escolar)} · ${esc(p.nombre||('Periodo '+p.numero_periodo))}</option>`).join('');
+  const groupOptions=(groups||[]).map(g=>`<option value="${Number(g.id)}">${esc(g.clave)} · ${esc(g.turno||'')}</option>`).join('');
+  window._jaguarExcelenciaRows=[];
+  return `<div class="space-y-5">
+    <div class="card"><div class="flex flex-col md:flex-row md:justify-between gap-3"><div><h3>🏅 Centro de Excelencia Académica</h3><p class="text-sm mt-1" style="color:var(--j-muted)">Clasificación histórica por periodo. Los promedios se calculan con los registros persistidos del periodo seleccionado; los expedientes y calificaciones originales no se modifican.</p></div><span class="chip">ITHLA · Archivo Escolar</span></div>
+      <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-3 mt-4">
+        <label class="text-sm">Ciclo y periodo<select id="jex-period" class="input w-full mt-1">${periodOptions}</select></label>
+        <label class="text-sm">Grupo (opcional)<select id="jex-group" class="input w-full mt-1"><option value="">Todos los grupos</option>${groupOptions}</select></label>
+        <label class="text-sm">Grado<select id="jex-grade" class="input w-full mt-1"><option value="">Todos</option><option value="1">1°</option><option value="2">2°</option><option value="3">3°</option><option value="4">4°</option><option value="5">5°</option><option value="6">6°</option></select></label>
+        <label class="text-sm">Mención honorífica mínima<input id="jex-min" class="input w-full mt-1" type="number" min="0" max="10" step=".1" value="9"></label>
+      </div>
+      <div class="flex flex-wrap gap-2 mt-4"><button class="btn primary" onclick="jaguarExcelenciaPreview()">Consultar clasificación</button><button class="btn" onclick="jaguarExcelenciaSelectAll(true)">Seleccionar todos</button><button class="btn" onclick="jaguarExcelenciaSelectAll(false)">Limpiar selección</button></div>
+    </div>
+    <div id="jex-results" class="card"><p class="text-sm" style="color:var(--j-muted)">Selecciona un periodo y consulta la clasificación para revisar alumnos elegibles y pendientes.</p></div>
+    <div class="card"><h3>🗂️ Historial de generaciones</h3><p class="text-sm mt-1" style="color:var(--j-muted)">Cada generación guarda una fotografía inmutable de los resultados para conservar el reconocimiento histórico.</p><div class="scroll mt-3"><table class="table"><thead><tr><th>Folio</th><th>Ciclo / periodo</th><th>Revisados</th><th>Elegibles</th><th>Pendientes</th><th>Estado</th><th>Fecha</th></tr></thead><tbody>${(history||[]).map(x=>`<tr><td><b>${esc(x.folio)}</b></td><td>${esc(x.ciclo_escolar)} · #${Number(x.periodo_id)}</td><td>${Number(x.total_revisados)}</td><td>${Number(x.total_elegibles)}</td><td>${Number(x.total_pendientes)}</td><td><span class="chip">${esc(x.estado)}</span></td><td>${esc(x.created_at?new Date(x.created_at).toLocaleString('es-MX'):'—')}</td></tr>`).join('')||'<tr><td colspan="7">Todavía no hay generaciones guardadas.</td></tr>'}</tbody></table></div></div>
+  </div>`;
+}
+async function jaguarExcelenciaPreview(){
+  const box=document.getElementById('jex-results');if(!box)return;
+  const payload={period_id:document.getElementById('jex-period')?.value,grupo_id:document.getElementById('jex-group')?.value,grado:document.getElementById('jex-grade')?.value,minimo:document.getElementById('jex-min')?.value};
+  if(!payload.period_id){box.innerHTML='<p>Selecciona un periodo.</p>';return;}
+  box.innerHTML='<p>Consultando calificaciones históricas…</p>';
+  try{
+    const q=new URLSearchParams(Object.entries(payload).filter(([,v])=>v!==''));const rows=await api('archiveAcademicAwards',Object.fromEntries(q.entries()));
+    window._jaguarExcelenciaRows=rows.students||[];
+    const eligible=window._jaguarExcelenciaRows.filter(x=>x.elegible).sort((a,b)=>a.puesto-b.puesto||b.promedio-a.promedio);
+    const fmt=n=>Number(n).toLocaleString('es-MX',{minimumFractionDigits:0,maximumFractionDigits:6});
+    box.innerHTML=`<div class="flex flex-wrap justify-between gap-3"><div><h3>Resultados del periodo · ${esc(rows.period?.nombre||'')}</h3><p class="text-sm mt-1" style="color:var(--j-muted)">${rows.total} revisados · ${rows.eligible} elegibles · ${rows.pending} con materias incompletas</p></div><button class="btn primary" onclick="jaguarExcelenciaCreate()">Crear generación para revisión</button></div>
+      <div class="scroll mt-3"><table class="table"><thead><tr><th></th><th>Puesto</th><th>Alumno</th><th>Matrícula</th><th>Grupo</th><th>Promedio exacto</th><th>Estado</th></tr></thead><tbody>${window._jaguarExcelenciaRows.map(x=>`<tr><td>${x.elegible?`<input type="checkbox" class="jex-student" value="${Number(x.studentId)}">`:''}</td><td>${x.puesto?x.puesto+'°':'—'}</td><td><b>${esc(x.nombre)}</b></td><td>${esc(x.matricula||'—')}</td><td>${esc(x.grupo)}</td><td>${x.promedio===null?'—':fmt(x.promedio)}</td><td><span class="chip">${x.elegible?'Elegible':x.completas?'No alcanza mínimo':'Incompleto'}</span></td></tr>`).join('')||'<tr><td colspan="7">Sin alumnos en este alcance.</td></tr>'}</tbody></table></div>
+      <p class="text-xs mt-3" style="color:var(--j-muted)">Si no marcas alumnos, la generación incluye a todos los alumnos elegibles del alcance. Los empates comparten puesto y el siguiente lugar conserva la posición ordinal (1, 1, 3).</p>`;
+  }catch(e){box.innerHTML=`<p class="text-sm" style="color:#D97757">${esc(e.message||'No se pudo consultar la clasificación.')}</p>`;}
+}
+function jaguarExcelenciaSelectAll(value){document.querySelectorAll('.jex-student').forEach(x=>x.checked=!!value);}
+async function jaguarExcelenciaCreate(){
+  const selected=[...document.querySelectorAll('.jex-student:checked')].map(x=>Number(x.value));
+  const payload={period_id:document.getElementById('jex-period')?.value,grupo_id:document.getElementById('jex-group')?.value,grado:document.getElementById('jex-grade')?.value,minimo:document.getElementById('jex-min')?.value,alumno_ids:selected};
+  if(!payload.period_id){toast('Selecciona un periodo.','warning');return;}
+  if(!confirm(selected.length?'¿Crear un snapshot para los alumnos seleccionados?':'No seleccionaste alumnos. Se incluirán todos los alumnos elegibles del alcance. ¿Continuar?'))return;
+  try{const r=await api('archiveAcademicGenerationCreate',{method:'POST',body:{resource:'archiveAcademicGenerationCreate',payload}});toast('Generación guardada para revisión: '+r.generation.folio,'success');await jaguarArchiveOpen('excelencia');}
+  catch(e){toast(e.message||'No se pudo guardar la generación.','error');}
+}
 
 async function jaguarOfficialDocumentsModule(){
   try{
