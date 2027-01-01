@@ -4644,8 +4644,8 @@ function jaguarArchiveStudentNameParts(student){
  if(words.length===2)return [words[1],'',words[0]];
  const particles=new Set(['DE','DEL','LA','LAS','LOS','SAN','SANTA','VAN','VON','DA','DAS','DOS','DI','DU']);
  const takeEnd=end=>{let start=end-1;while(start>0&&particles.has(words[start-1].toLocaleUpperCase('es-MX')))start--;return {value:words.slice(start,end).join(' '),start};};
- const maternal=takeEnd(words.length),paternal=takeEnd(maternal.start);
- return [paternal.value,maternal.value,words.slice(0,paternal.start).join(' ')];
+ const maternalPart=takeEnd(words.length),paternalPart=takeEnd(maternalPart.start);
+ return [paternalPart.value,maternalPart.value,words.slice(0,paternalPart.start).join(' ')];
 }
 function jaguarArchiveStudentCompare(a,b){
  const A=jaguarArchiveStudentNameParts(a),B=jaguarArchiveStudentNameParts(b);
