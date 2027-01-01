@@ -4600,7 +4600,7 @@ async function jaguarExcelenciaPanel(){
       <div class="flex flex-wrap gap-2 mt-4"><button class="btn primary" onclick="jaguarExcelenciaPreview()">Consultar clasificación</button><button class="btn" onclick="jaguarExcelenciaSelectAll(true)">Seleccionar todos</button><button class="btn" onclick="jaguarExcelenciaSelectAll(false)">Limpiar selección</button></div>
     </div>
     <div id="jex-results" class="card"><p class="text-sm" style="color:var(--j-muted)">Selecciona un periodo y consulta la clasificación para revisar alumnos elegibles y pendientes.</p></div>
-    <div class="card"><h3>🗂️ Historial de generaciones</h3><p class="text-sm mt-1" style="color:var(--j-muted)">Cada generación guarda una fotografía inmutable de los resultados para conservar el reconocimiento histórico.</p><div class="scroll mt-3"><table class="table"><thead><tr><th>Folio</th><th>Ciclo / periodo</th><th>Revisados</th><th>Elegibles</th><th>Pendientes</th><th>Estado</th><th>Fecha</th><th>Acción</th></tr></thead><tbody>${(history||[]).map(x=>`<tr><td><b>${esc(x.folio)}</b></td><td>${esc(x.ciclo_escolar)} · #${Number(x.periodo_id)}</td><td>${Number(x.total_revisados)}</td><td>${Number(x.total_elegibles)}</td><td>${Number(x.total_pendientes)}</td><td><span class="chip">${esc(x.estado)}</span></td><td>${esc(x.created_at?new Date(x.created_at).toLocaleString('es-MX'):'—')}</td><td>${x.estado==='borrador'?`<button class="btn primary" onclick="jaguarExcelenciaAuthorize(${Number(x.id)})">Revisar y autorizar</button>`:'—'}</td></tr>`).join('')||'<tr><td colspan="8">Todavía no hay generaciones guardadas.</td></tr>'}</tbody></table></div></div>
+    <div class="card"><h3>🗂️ Historial de generaciones</h3><p class="text-sm mt-1" style="color:var(--j-muted)">Cada generación guarda una fotografía inmutable de los resultados para conservar el reconocimiento histórico.</p><div class="scroll mt-3"><table class="table"><thead><tr><th>Folio</th><th>Ciclo / periodo</th><th>Revisados</th><th>Elegibles</th><th>Pendientes</th><th>Estado</th><th>Fecha</th><th>Acción</th></tr></thead><tbody>${(history||[]).map(x=>`<tr><td><b>${esc(x.folio)}</b></td><td>${esc(x.ciclo_escolar)} · #${Number(x.periodo_id)}</td><td>${Number(x.total_revisados)}</td><td>${Number(x.total_elegibles)}</td><td>${Number(x.total_pendientes)}</td><td><span class="chip">${esc(x.estado)}</span></td><td>${esc(x.created_at?new Date(x.created_at).toLocaleString('es-MX'):'—')}</td><td>${x.estado==='borrador'?`<button class="btn primary" onclick="jaguarExcelenciaAuthorize(${Number(x.id)})">Revisar y autorizar</button>`:['autorizada','emitida'].includes(x.estado)?`<button class="btn" onclick="jaguarExcelenciaDiplomas(${Number(x.id)})">Emitir / descargar diplomas</button>`:'—'}</td></tr>`).join('')||'<tr><td colspan="8">Todavía no hay generaciones guardadas.</td></tr>'}</tbody></table></div></div>
   </div>`;
 }
 async function jaguarExcelenciaPreview(){
@@ -4617,6 +4617,20 @@ async function jaguarExcelenciaPreview(){
       <div class="scroll mt-3"><table class="table"><thead><tr><th></th><th>Puesto</th><th>Alumno</th><th>Matrícula</th><th>Grupo</th><th>Promedio exacto</th><th>Estado</th></tr></thead><tbody>${window._jaguarExcelenciaRows.map(x=>`<tr><td>${x.elegible?`<input type="checkbox" class="jex-student" value="${Number(x.studentId)}">`:''}</td><td>${x.puesto?x.puesto+'°':'—'}</td><td><b>${esc(x.nombre)}</b></td><td>${esc(x.matricula||'—')}</td><td>${esc(x.grupo)}</td><td>${x.promedio===null?'—':fmt(x.promedio)}</td><td><span class="chip">${x.elegible?'Elegible':x.completas?'No alcanza mínimo':'Incompleto'}</span></td></tr>`).join('')||'<tr><td colspan="7">Sin alumnos en este alcance.</td></tr>'}</tbody></table></div>
       <p class="text-xs mt-3" style="color:var(--j-muted)">Si no marcas alumnos, la generación incluye a todos los alumnos elegibles del alcance. Los empates comparten puesto y el siguiente lugar conserva la posición ordinal (1, 1, 3).</p>`;
   }catch(e){box.innerHTML=`<p class="text-sm" style="color:#D97757">${esc(e.message||'No se pudo consultar la clasificación.')}</p>`;}
+}
+async function jaguarExcelenciaDiplomas(id){
+  if(!confirm('Se emitirán PDFs individuales con folio y QR verificable para cada alumno elegible de esta generación. ¿Continuar?'))return;
+  try{
+    const g=await api('archiveAcademicGenerationDetail',{id});const rows=(g.resultados||[]).filter(x=>x.elegible&&x.puesto);
+    if(!rows.length){toast('La generación no contiene alumnos elegibles.','warning');return;}
+    let done=0;
+    for(const student of rows){
+      const r=await api('archiveAcademicDiploma',{method:'POST',body:{resource:'archiveAcademicDiploma',generation_id:id,student_id:student.studentId}});
+      const raw=atob(r.pdf_base64),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+      const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));const a=document.createElement('a');a.href=url;a.download=r.filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),15000);done++;
+    }
+    toast(done+' diploma(s) emitido(s) y descargado(s).','success');await jaguarArchiveOpen('excelencia');
+  }catch(e){toast(e.message||'No se pudieron emitir los diplomas.','error');}
 }
 async function jaguarExcelenciaAuthorize(id){
   if(!confirm('¿Confirmas que revisaste la clasificación y autorizas este snapshot? Una vez autorizado, sus resultados quedan congelados.'))return;
