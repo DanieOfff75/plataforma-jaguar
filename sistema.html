@@ -4588,24 +4588,23 @@ async function jaguarArchiveModule(section='expedientes',kind='',ownerId=0){
 
 
 async function jaguarArchiveBulkDownloadsModule(){
-  const [rows,periodRows]=await Promise.all([api('archiveDocuments'),api('periods')]);
+  const [rows,periodRows,groupRows]=await Promise.all([api('archiveDocuments'),api('periods'),api('groups')]);
   const eligible=(rows||[]).filter(x=>x.puede_consultar&&x.archivo_path&&x.estado!=='anulado');
   const sortedPeriods=(periodRows||[]).slice().sort((a,b)=>String(b.ciclo_escolar).localeCompare(String(a.ciclo_escolar))||Number(b.numero_periodo)-Number(a.numero_periodo));
   const initialCandidates=sortedPeriods[0]?await api('archiveHistoricalBoletaCandidates',{period_id:sortedPeriods[0].id}):{students:[]};
   window._jaguarBulkArchiveRows=eligible;
   window._jaguarBulkStudents=(initialCandidates.students||[]).slice().sort(jaguarArchiveStudentCompare);
   const periodOptions=sortedPeriods.map(p=>'<option value="'+Number(p.id)+'">'+esc(p.ciclo_escolar)+' · '+esc(p.nombre||('Periodo '+p.numero_periodo))+'</option>').join('');
-  const studentGroups=[...new Set(window._jaguarBulkStudents.map(x=>x.grupos?.clave).filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),'es'));
-  const groupOptions=studentGroups.map(g=>'<option value="'+esc(g)+'">'+esc(g)+'</option>').join('');
-  const studentGrades=[...new Set(window._jaguarBulkStudents.map(x=>Number(x.grupos?.grado)).filter(Boolean))].sort((a,b)=>a-b);
-  const studentGradeOptions=studentGrades.map(g=>'<option value="'+g+'">'+g+'°</option>').join('');
-  const archiveGroups=[...new Set(eligible.map(x=>x.expediente?.grupos?.clave).filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),'es'));
+  const allGroups=(groupRows||[]).filter(g=>Number(g.grado)>=1&&Number(g.grado)<=3).slice().sort((a,b)=>Number(a.grado)-Number(b.grado)||String(a.letra||a.clave||'').localeCompare(String(b.letra||b.clave||''),'es-MX'));
+  const groupOptions=allGroups.map(g=>'<option value="'+esc(g.clave)+'">'+esc(g.clave)+' · '+Number(g.grado)+'°</option>').join('');
+  const studentGradeOptions=[1,2,3].map(g=>'<option value="'+g+'">'+g+'°</option>').join('');
+  const archiveGroups=allGroups.map(g=>g.clave);
   const archiveGroupOptions=archiveGroups.map(g=>'<option value="'+esc(g)+'">'+esc(g)+'</option>').join('');
   const archiveRows=eligible.map(x=>'<tr data-id="'+Number(x.id)+'" data-kind="'+esc(x.tipo_expediente)+'" data-group="'+esc(x.expediente?.grupos?.clave||'')+'" data-grade="'+esc(x.expediente?.grupos?.grado||'')+'" data-search="'+esc([x.titulo,x.folio,x.expediente?.nombre_completo,x.expediente?.matricula].join(' ').toLocaleLowerCase('es-MX'))+'"><td><input type="checkbox" class="jab-item" value="'+Number(x.id)+'" aria-label="Seleccionar documento"></td><td><b>'+esc(x.titulo||x.archivo_nombre||'Documento')+'</b><div class="text-xs" style="color:var(--j-muted)">'+esc(x.folio||'Sin folio')+'</div></td><td>'+esc(x.expediente?.nombre_completo||'Institucional')+'<div class="text-xs" style="color:var(--j-muted)">'+esc(x.expediente?.matricula||x.expediente?.numero_empleado||'')+'</div></td><td>'+esc(x.expediente?.grupos?.clave||'—')+'</td><td>'+esc(x.tipo_expediente)+'</td><td>'+esc(x.creado_at?new Date(x.creado_at).toLocaleDateString('es-MX'):'—')+'</td><td>'+esc(x.mime_type||'Archivo')+'</td></tr>').join('')||'<tr><td colspan="7">No hay archivos disponibles para descarga.</td></tr>';
   return [
     '<div class="space-y-5">',
     '<section class="card"><div class="flex flex-wrap justify-between gap-3"><div><span class="chip">ARCHIVO ESCOLAR · ITHLA</span><h3 class="text-2xl font-extrabold mt-3">📦 Descarga masiva de documentos</h3><p class="text-sm mt-2" style="color:var(--j-muted)">Reúne documentos que ya están archivados y autorizados para consulta. Los archivos confidenciales sin autorización y los registros sin archivo se excluyen automáticamente.</p></div><span class="chip">'+eligible.length+' archivos disponibles</span></div>',
-    '<div class="grid md:grid-cols-3 gap-3 mt-4"><label class="text-sm">Tipo de expediente<select id="jab-kind" class="input mt-1" onchange="jaguarArchiveBulkFilter()"><option value="">Todos</option><option value="alumno">Alumnos</option><option value="docente">Docentes</option></select></label><label class="text-sm">Grupo<select id="jab-group" class="input mt-1" onchange="jaguarArchiveBulkFilter()"><option value="">Todos los grupos</option>'+archiveGroupOptions+'</select></label><label class="text-sm">Grado<select id="jab-grade" class="input mt-1" onchange="jaguarArchiveBulkFilter()"><option value="">Todos</option><option value="1">1°</option><option value="2">2°</option><option value="3">3°</option><option value="4">4°</option><option value="5">5°</option><option value="6">6°</option></select></label><label class="text-sm">Buscar documento / alumno / matrícula<input id="jab-search" class="input mt-1" placeholder="Nombre, matrícula o título…" oninput="jaguarArchiveBulkFilter()"></label></div>',
+    '<div class="grid md:grid-cols-3 gap-3 mt-4"><label class="text-sm">Tipo de expediente<select id="jab-kind" class="input mt-1" onchange="jaguarArchiveBulkFilter()"><option value="">Todos</option><option value="alumno">Alumnos</option><option value="docente">Docentes</option></select></label><label class="text-sm">Grupo<select id="jab-group" class="input mt-1" onchange="jaguarArchiveBulkFilter()"><option value="">Todos los grupos</option>'+archiveGroupOptions+'</select></label><label class="text-sm">Grado<select id="jab-grade" class="input mt-1" onchange="jaguarArchiveBulkFilter()"><option value="">Todos</option><option value="1">1°</option><option value="2">2°</option><option value="3">3°</option></select></label><label class="text-sm">Buscar documento / alumno / matrícula<input id="jab-search" class="input mt-1" placeholder="Nombre, matrícula o título…" oninput="jaguarArchiveBulkFilter()"></label></div>',
     '<div class="flex flex-wrap gap-2 mt-4"><button class="btn" onclick="jaguarArchiveBulkSelect(true)">Seleccionar resultados</button><button class="btn" onclick="jaguarArchiveBulkSelect(false)">Limpiar selección</button><button class="btn primary" onclick="jaguarArchiveBulkDownload(\'zip\')">Descargar ZIP</button><button class="btn" onclick="jaguarArchiveBulkDownload(\'pdf\')">PDF compilado</button></div><p id="jab-count" class="text-xs mt-3" style="color:var(--j-muted)">Sin selección: se procesarán todos los documentos elegibles que coincidan con los filtros.</p></section>',
     '<section class="card"><div class="flex flex-wrap justify-between gap-3"><div><h3>📚 Boletas históricas por periodo</h3><p class="text-sm mt-1" style="color:var(--j-muted)">Genera la boleta acumulada hasta el periodo seleccionado. Incluye en orden las calificaciones de P1 y de todos los periodos anteriores hasta el corte solicitado, incluso si el alumno ya avanzó de grado. El grupo se obtiene de la trayectoria histórica del alumno.</p></div><span class="chip">Generación histórica</span></div>',
     '<div class="grid md:grid-cols-4 gap-3 mt-4"><label class="text-sm">Ciclo y periodo<select id="jab-period" class="input mt-1" onchange="jaguarArchiveBulkLoadHistoricalCandidates()">'+periodOptions+'</select></label><label class="text-sm">Grupo histórico<select id="jab-student-group" class="input mt-1" onchange="jaguarArchiveBulkStudentFilter()"><option value="">Todos los grupos</option>'+groupOptions+'</select></label><label class="text-sm">Grado histórico<select id="jab-student-grade" class="input mt-1" onchange="jaguarArchiveBulkStudentFilter()"><option value="">Todos</option>'+studentGradeOptions+'</select></label><label class="text-sm">Buscar alumno / matrícula<input id="jab-student-search" class="input mt-1" placeholder="Nombre o matrícula…" oninput="jaguarArchiveBulkStudentFilter()"></label></div>',
@@ -4627,21 +4626,25 @@ function jaguarArchiveStudentNameParts(student){
   const surnames=surnameBlock.trim().split(/\s+/).filter(Boolean);
   return [surnames[0]||'',surnames.slice(1).join(' '),givenParts.join(' ').trim()];
  }
+ // En Jaguar el nombre completo registrado sigue el formato:
+ // apellido paterno + apellido materno + nombre(s). No invertirlo como si fuera nombre primero.
  const words=raw.split(/\s+/).filter(Boolean);
- if(words.length===2)return [words[1],'',words[0]];
  if(words.length<2)return [raw,'',''];
- const particles=new Set(['DE','DEL','LA','LAS','LOS','SAN','SANTA','VAN','VON','DA','DOS']);
- const peel=()=>{
-  const group=[words.pop()];
-  while(words.length&&particles.has(words[words.length-1].toLocaleUpperCase('es-MX'))){
-   const part=words.pop();group.unshift(part);
-   if(['LA','LAS','LOS'].includes(part.toLocaleUpperCase('es-MX'))&&words.length&&words[words.length-1].toLocaleUpperCase('es-MX')==='DE')group.unshift(words.pop());
+ const particles=new Set(['DE','DEL','LA','LAS','LOS','SAN','SANTA','VAN','VON','DA','DAS','DOS','DI','DU']);
+ const takeSurname=start=>{
+  let i=start;
+  while(i<words.length&&particles.has(words[i].toLocaleUpperCase('es-MX')))i++;
+  if(i<words.length)i++;
+  while(i<words.length&&particles.has(words[i].toLocaleUpperCase('es-MX'))){
+   i++;
+   if(i<words.length)i++;
   }
-  return group.join(' ');
+  return {value:words.slice(start,i).join(' '),next:i};
  };
- const maternalSurname=peel();
- const paternalSurname=words.length?peel():maternalSurname;
- return [paternalSurname,paternalSurname===maternalSurname?'':maternalSurname,words.join(' ')];
+ const first=takeSurname(0);
+ if(first.next>=words.length)return [first.value,'',''];
+ const second=takeSurname(first.next);
+ return [first.value,second.value,words.slice(second.next).join(' ')];
 }
 function jaguarArchiveStudentCompare(a,b){
  const A=jaguarArchiveStudentNameParts(a),B=jaguarArchiveStudentNameParts(b);
@@ -4661,7 +4664,7 @@ async function jaguarArchiveBulkLoadHistoricalCandidates(){
  try{
   const result=await api('archiveHistoricalBoletaCandidates',{period_id:periodId});window._jaguarBulkStudents=(result.students||[]).slice().sort(jaguarArchiveStudentCompare);
   const groups=[...new Set(window._jaguarBulkStudents.map(x=>x.grupos?.clave).filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),'es'));
-  const grades=[...new Set(window._jaguarBulkStudents.map(x=>Number(x.grupos?.grado)).filter(Boolean))].sort((a,b)=>a-b);
+  const grades=[1,2,3];
   const select=document.getElementById('jab-student-group');if(select)select.innerHTML='<option value="">Todos los grupos</option>'+groups.map(g=>'<option value="'+esc(g)+'">'+esc(g)+'</option>').join('');
   const gradeSelect=document.getElementById('jab-student-grade');if(gradeSelect)gradeSelect.innerHTML='<option value="">Todos</option>'+grades.map(g=>'<option value="'+g+'">'+g+'°</option>').join('');
   if(body)body.innerHTML=jaguarArchiveBulkStudentRowsHtml(window._jaguarBulkStudents);
@@ -4684,26 +4687,34 @@ async function jaguarArchiveBulkGenerateBoletas(format){
  const notice=window.OperationFeedback?.show('pending','Generando boletas históricas','0 de '+students.length+' procesadas…');window.__operationFeedbackMuted=true;
  try{
   const {data:{session}}=await supabaseClient.auth.getSession();if(!session)throw Error('Sesión inválida.');
-  const files=[],failures=[];
-  for(let i=0;i<students.length;i++){
-   const student=students[i];
-   try{
-    const response=await fetch('/api/reports',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify({action:'student_boleta_admin',alumno_id:Number(student.id),periodo_id:periodId,bulk_two_page:true})});
-    const data=await jaguarReadJson(response);if(!response.ok||!data.ok||!data.pdf_base64)throw Error(data.error||'No se generó el PDF.');
-    const raw=atob(data.pdf_base64),bytes=new Uint8Array(raw.length);for(let j=0;j<raw.length;j++)bytes[j]=raw.charCodeAt(j);
-    if(!bytes.length)throw Error('PDF vacío.');
-    files.push({student,filename:data.filename||('Boleta-'+student.matricula+'.pdf'),bytes});
-   }catch(e){failures.push({student,error:e.message||'Error desconocido'});}
-   notice?.update('pending','Generando boletas históricas',(i+1)+' de '+students.length+' procesadas · '+files.length+' listas · '+failures.length+' pendientes.');
-  }
+  const results=new Array(students.length),failures=[];
+  let nextIndex=0,completed=0,ready=0;
+  const worker=async()=>{
+   while(true){
+    const i=nextIndex++;if(i>=students.length)return;
+    const student=students[i];
+    try{
+     const response=await fetch('/api/reports',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify({action:'student_boleta_admin',alumno_id:Number(student.id),periodo_id:periodId,bulk_two_page:true})});
+     const data=await jaguarReadJson(response);if(!response.ok||!data.ok||!data.pdf_base64)throw Error(data.error||'No se generó el PDF.');
+     const raw=atob(data.pdf_base64),bytes=new Uint8Array(raw.length);for(let j=0;j<raw.length;j++)bytes[j]=raw.charCodeAt(j);
+     if(bytes.length<500)throw Error('PDF vacío o incompleto.');
+     results[i]={student,filename:data.filename||('Boleta-'+student.matricula+'.pdf'),bytes};ready++;
+    }catch(e){failures.push({student,error:e.message||'Error desconocido'});}
+    completed++;
+    notice?.update('pending','Generando boletas históricas',completed+' de '+students.length+' procesadas · '+ready+' listas · '+failures.length+' pendientes.');
+   }
+  };
+  await Promise.all(Array.from({length:Math.min(5,students.length)},()=>worker()));
+  const files=results.filter(Boolean);
   if(!files.length)throw Error('No se pudo generar ninguna boleta. '+failures.slice(0,3).map(x=>x.student.matricula+': '+x.error).join(' | '));
   const safe=s=>String(s||'archivo').replace(/[^a-zA-Z0-9_-]+/g,'_');
   if(format==='zip'){
    if(!window.JSZip)throw Error('No está disponible el generador ZIP.');const zip=new JSZip();for(const f of files)zip.file(safe(f.student.matricula)+'-'+safe(f.student.nombre_completo)+'.pdf',f.bytes);
-   const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:6}}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='ITHLA-Boletas-Historicas-'+periodId+'.zip';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),15000);
+   const blob=await zip.generateAsync({type:'blob',compression:'STORE'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='ITHLA-Boletas-Historicas-'+periodId+'.zip';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),15000);
   }else{
    if(!window.PDFLib?.PDFDocument)throw Error('No está disponible el compilador PDF.');const merged=await window.PDFLib.PDFDocument.create();
-   for(const f of files){const source=await window.PDFLib.PDFDocument.load(f.bytes);const pages=await merged.copyPages(source,source.getPageIndices());pages.forEach(p=>merged.addPage(p));}
+   const sources=await Promise.all(files.map(f=>window.PDFLib.PDFDocument.load(f.bytes)));
+   for(const source of sources){const pages=await merged.copyPages(source,source.getPageIndices());pages.forEach(p=>merged.addPage(p));}
    const bytes=await merged.save(),blob=new Blob([bytes],{type:'application/pdf'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='ITHLA-Boletas-Historicas-'+periodId+'.pdf';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),15000);
   }
   window.__operationFeedbackMuted=false;notice?.update('success','Boletas listas',files.length+' PDF(s) generados correctamente.'+(failures.length?' '+failures.length+' alumno(s) quedaron pendientes; no se generaron archivos vacíos.':''));
