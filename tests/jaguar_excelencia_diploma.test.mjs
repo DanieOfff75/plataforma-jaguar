@@ -24,6 +24,12 @@ for(const puesto of [1,2,3,4]){
  });
 }
 
+test('diploma conserva el orden institucional con apellidos y nombres explícitos',async()=>{
+ const pdfBase64=await buildExcellenceDiploma({...base,student:{...base.student,nombre:'ALEJANDRO ZAMORA',apellido_paterno:'ZAMORA',apellido_materno:'',nombres:'ALEJANDRO'}});
+ const pdf=await PDFDocument.load(Buffer.from(pdfBase64,'base64'));
+ assert.equal(pdf.getTitle(),'Distinción de Excelencia Académica · ZAMORA ALEJANDRO');
+});
+
 test('diploma reemplaza símbolos fuera de WinAnsi y no cancela la emisión',async()=>{
  const pdfBase64=await buildExcellenceDiploma({
   ...base,
