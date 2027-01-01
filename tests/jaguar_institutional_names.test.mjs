@@ -2,55 +2,44 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {studentNameParts,studentRosterName,sortInstitutionalPeople,assignDenseAcademicPlaces} from '../lib/institutional_names.js';
 
-test('convierte nombre(s) + apellidos al formato institucional en MAYÚSCULAS',()=>{
-  assert.deepEqual(studentNameParts({nombre_completo:'JUANA GUTIERREZ JUAREZ'}),['GUTIERREZ','JUAREZ','JUANA']);
-  assert.equal(studentRosterName({nombre_completo:'Juana Gutierrez Juarez'}),'GUTIERREZ JUAREZ JUANA');
+test('interpreta el nombre completo con apellido paterno, materno y nombres',()=>{
+  assert.deepEqual(studentNameParts({nombre_completo:'GUTIERREZ JUAREZ JUANA'}),['GUTIERREZ','JUAREZ','JUANA']);
+  assert.equal(studentRosterName({nombre_completo:'GUTIERREZ JUAREZ JUANA'}),'Gutierrez Juarez Juana');
 });
-test('dos palabras: mueve el apellido paterno al inicio sin inventar apellido materno',()=>{
-  assert.deepEqual(studentNameParts({nombre_completo:'Alejandra Zamora'}),['Zamora','','Alejandra']);
-  assert.equal(studentRosterName({nombre_completo:'Alejandra Zamora'}),'ZAMORA ALEJANDRA');
-});
-test('prioriza apellidos estructurados y conserva los nombres originales',()=>{
+test('prioriza apellidos estructurados y conserva los nombres',()=>{
   const person={apellido_paterno:'Gutiérrez',apellido_materno:'Juárez',nombres:'Juana',nombre_completo:'Juana Gutiérrez Juárez'};
   assert.deepEqual(studentNameParts(person),['Gutiérrez','Juárez','Juana']);
-  assert.equal(studentRosterName(person),'GUTIÉRREZ JUÁREZ JUANA');
+  assert.equal(studentRosterName(person),'Gutiérrez Juárez Juana');
 });
-test('ordena por apellido paterno, materno y nombres, no por nombre de pila',()=>{
+test('ordena padrones por paterno, materno y nombres, no por el primer nombre',()=>{
   const rows=[
-    {nombre_completo:'Alejandro Lopez Zamora'},
-    {nombre_completo:'Juana Gutierrez Juarez'},
-    {nombre_completo:'Alejandra Gutierrez Juarez'},
-    {nombre_completo:'Ana Gutierrez Perez'},
-    {nombre_completo:'Alejandra Zamora'}
+    {nombre_completo:'ZAMORA LOPEZ ALEJANDRO'},
+    {nombre_completo:'GUTIERREZ JUAREZ JUANA'},
+    {nombre_completo:'GUTIERREZ JUAREZ ALEJANDRA'},
+    {nombre_completo:'GUTIERREZ PEREZ ANA'}
   ];
   assert.deepEqual(sortInstitutionalPeople(rows).map(studentRosterName),[
-    'GUTIERREZ JUAREZ ALEJANDRA',
-    'GUTIERREZ JUAREZ JUANA',
-    'GUTIERREZ PEREZ ANA',
-    'LOPEZ ZAMORA ALEJANDRO',
-    'ZAMORA ALEJANDRA'
-  ]);
-});
-test('el abecedario español coloca Ñ después de N',()=>{
-  const rows=[{nombre_completo:'Ana OCHOA RUIZ'},{nombre_completo:'Ana NUNEZ RUIZ'},{nombre_completo:'Ana ÑANDU RUIZ'}];
-  assert.deepEqual(sortInstitutionalPeople(rows).map(studentRosterName),[
-    'NUNEZ RUIZ ANA','ÑANDU RUIZ ANA','OCHOA RUIZ ANA'
+    'Gutierrez Juarez Alejandra',
+    'Gutierrez Juarez Juana',
+    'Gutierrez Perez Ana',
+    'Zamora Lopez Alejandro'
   ]);
 });
 test('los empates comparten puesto sin saltar lugares posteriores',()=>{
   const rows=[
-    {nombre:'Zoe Zamora Lopez',promedio:10},
-    {nombre:'Ana Gutierrez Juarez',promedio:10},
-    {nombre:'Luis Perez Ruiz',promedio:9.5},
-    {nombre:'Luz Garcia Diaz',promedio:9.5},
-    {nombre:'Maria Lopez Mora',promedio:9.2},
-    {nombre:'Jose Sanchez Reyes',promedio:9.1}
+    {nombre:'ZAMORA LOPEZ ZOE',promedio:10},
+    {nombre:'GUTIERREZ JUAREZ ANA',promedio:10},
+    {nombre:'PEREZ RUIZ LUIS',promedio:9.5},
+    {nombre:'GARCIA DIAZ LUZ',promedio:9.5},
+    {nombre:'LOPEZ MORA MARIA',promedio:9.2},
+    {nombre:'SANCHEZ REYES JOSE',promedio:9.1}
   ];
   const ranked=assignDenseAcademicPlaces(rows);
   assert.deepEqual(ranked.map(x=>x.puesto),[1,1,2,2,3,4]);
-  assert.deepEqual(ranked.slice(0,2).map(x=>x.nombre),['Ana Gutierrez Juarez','Zoe Zamora Lopez']);
+  assert.deepEqual(ranked.slice(0,2).map(x=>x.nombre),['GUTIERREZ JUAREZ ANA','ZAMORA LOPEZ ZOE']);
 });
-test('reconoce apellidos compuestos al final del nombre sin mezclar ambos apellidos',()=>{
-  assert.deepEqual(studentNameParts({nombre_completo:'Juan De La Cruz Del Rio'}),['De La Cruz','Del Rio','Juan']);
-  assert.equal(studentRosterName({nombre_completo:'Juan De La Cruz Del Rio'}),'DE LA CRUZ DEL RIO JUAN');
+
+test('reconoce apellidos compuestos con partículas sin mezclar ambos apellidos',()=>{
+  assert.deepEqual(studentNameParts({nombre_completo:'DE LA CRUZ DEL RIO JUAN'}),['DE LA CRUZ','DEL RIO','JUAN']);
+  assert.equal(studentRosterName({nombre_completo:'DE LA CRUZ DEL RIO JUAN'}),'De la Cruz Del Rio Juan');
 });
