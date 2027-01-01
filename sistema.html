@@ -4688,7 +4688,7 @@ async function jaguarArchiveBulkGenerateBoletas(format){
   for(let i=0;i<students.length;i++){
    const student=students[i];
    try{
-    const response=await fetch('/api/reports',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify({action:'student_boleta_admin',alumno_id:Number(student.id),periodo_id:periodId})});
+    const response=await fetch('/api/reports',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify({action:'student_boleta_admin',alumno_id:Number(student.id),periodo_id:periodId,bulk_two_page:true})});
     const data=await jaguarReadJson(response);if(!response.ok||!data.ok||!data.pdf_base64)throw Error(data.error||'No se generó el PDF.');
     const raw=atob(data.pdf_base64),bytes=new Uint8Array(raw.length);for(let j=0;j<raw.length;j++)bytes[j]=raw.charCodeAt(j);
     if(!bytes.length)throw Error('PDF vacío.');
