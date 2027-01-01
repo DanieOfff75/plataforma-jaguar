@@ -3266,6 +3266,17 @@ async function getResource(
      ARCHIVO ESCOLAR · CONSOLIDADO
      ------------------------- */
   if(key==='archiveSchoolRecords'){if(!isArchiveManager(profile)) throw Object.assign(new Error('El historial escolar consolidado es exclusivo de Archivo Escolar.'),{status:403}); return await archiveSchoolRecords(admin,req);}
+  if(key==='archiveHistoricalBoletaCandidates'){
+    if(!isArchiveManager(profile))throw Object.assign(new Error('Solo Archivo Escolar puede consultar candidatos históricos.'),{status:403});
+    const periodId=Number(req.query?.period_id||0);if(!Number.isSafeInteger(periodId)||periodId<1)throw Object.assign(new Error('Selecciona un periodo histórico válido.'),{status:400});
+    const {data:period,error:pe}=await admin.from('periodos_escolares').select('id,nombre,ciclo_escolar,numero_periodo').eq('id',periodId).maybeSingle();if(pe)throw pe;if(!period)throw Object.assign(new Error('Periodo no encontrado.'),{status:404});
+    const {data:grades,error:ge}=await admin.from('calificaciones').select('alumno_id,grupo_materias!inner(grupo_id,grupos(id,clave,grado,letra,turno))').eq('periodo_id',periodId).limit(30000);if(ge)throw ge;
+    const byStudent=new Map();for(const row of grades||[]){const sid=Number(row.alumno_id),group=row.grupo_materias?.grupos;if(!sid||!group)continue;const list=byStudent.get(sid)||[];if(!list.some(x=>Number(x.id)===Number(group.id)))list.push(group);byStudent.set(sid,list);}
+    const ids=[...byStudent.keys()];if(!ids.length)return {period,students:[],total:0};
+    const {data:students,error:se}=await admin.from('alumnos').select('id,nombre_completo,matricula,activo,estado_escolar').in('id',ids).order('nombre_completo').limit(5000);if(se)throw se;
+    const result=(students||[]).map(student=>{const groups=byStudent.get(Number(student.id))||[];return {...student,grupos:groups.length===1?groups[0]:null,grupo_historico_conflictivo:groups.length!==1,grupos_historicos:groups};}).sort((a,b)=>String(a.nombre_completo||'').localeCompare(String(b.nombre_completo||''),'es'));
+    return {period,students:result,total:result.length};
+  }
   if(key==='archiveAcademicAwards'){
     if(!isArchiveManager(profile))throw Object.assign(new Error('El Centro de Excelencia Académica es exclusivo de Archivo Escolar.'),{status:403});
     return await buildAcademicExcellence(admin,{periodId:req.query?.period_id,groupId:req.query?.grupo_id,grade:req.query?.grado,turno:req.query?.turno,threshold:req.query?.minimo||9});
