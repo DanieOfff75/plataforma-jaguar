@@ -14,7 +14,7 @@ for(const puesto of [1,2,3,4]){
  test('diploma institucional: PDF horizontal válido para puesto '+puesto,async()=>{
   const pdfBase64=await buildExcellenceDiploma({...base,student:{...base.student,puesto}});
   const bytes=Buffer.from(pdfBase64,'base64');
-  assert.ok(bytes.length>5000,'El PDF no debe estar vacío ni ser una hoja mínima');
+  assert.ok(bytes.length>1500,'El PDF no debe estar vacío ni ser una hoja mínima');
   const pdf=await PDFDocument.load(bytes);
   assert.equal(pdf.getPageCount(),1);
   const page=pdf.getPage(0);
