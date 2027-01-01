@@ -759,7 +759,7 @@ async function boletaPdf(admin,id,req=null,actor=null,requestedPeriodId=null){
   const scope=historical?{periods:legacyPeriodScope(periodsQ.data||[],cycle),calendarValid:true}:provisionalPeriodScope(periodsQ.data||[],cycle);
   let {periods,calendarValid}=scope;
   if(requestedPeriodId){
-    const selected=(periodsQ.data||[]).find(p=>Number(p.id)===Number(requestedPeriodId));
+    const selected=(periods||[]).find(p=>Number(p.id)===Number(requestedPeriodId));
     if(!selected)throw Object.assign(Error('El periodo solicitado no pertenece al ciclo escolar del alumno.'),{status:409});
     const selectedNumber=Number(selected.numero_periodo);
     periods=periods.filter(p=>Number(p.numero_periodo)<=selectedNumber).sort((a,b)=>Number(a.numero_periodo)-Number(b.numero_periodo));
