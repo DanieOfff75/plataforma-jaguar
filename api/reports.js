@@ -758,7 +758,14 @@ async function boletaPdf(admin,id,req=null,actor=null,requestedPeriodId=null){
   const provisional=!historical;
   const scope=historical?{periods:legacyPeriodScope(periodsQ.data||[],cycle),calendarValid:true}:provisionalPeriodScope(periodsQ.data||[],cycle);
   let {periods,calendarValid}=scope;
-  if(requestedPeriodId){const selected=(periodsQ.data||[]).find(p=>Number(p.id)===Number(requestedPeriodId));if(!selected)throw Object.assign(Error('El periodo solicitado no pertenece al ciclo escolar del alumno.'),{status:409});periods=[selected];}
+  if(requestedPeriodId){
+    const selected=(periodsQ.data||[]).find(p=>Number(p.id)===Number(requestedPeriodId));
+    if(!selected)throw Object.assign(Error('El periodo solicitado no pertenece al ciclo escolar del alumno.'),{status:409});
+    const selectedNumber=Number(selected.numero_periodo);
+    periods=periods.filter(p=>Number(p.numero_periodo)<=selectedNumber).sort((a,b)=>Number(a.numero_periodo)-Number(b.numero_periodo));
+    if(periods.length!==selectedNumber||periods.some((p,i)=>Number(p.numero_periodo)!==i+1))
+      throw Object.assign(Error('Falta un periodo anterior. No se generará una boleta con columnas incompletas.'),{status:409});
+  }
   if(!Number.isInteger(gradesQ.count)||gradesQ.count!==(gradesQ.data||[]).length)throw Object.assign(Error('Consulta de notas incompleta. Se requiere conciliación.'),{status:409});
   const groupMatterScope=(groupSubjectsQ.data||[]).map(g=>g.id);
   if(!groupMatterScope.length)throw Object.assign(Error('No hay materias vigentes conciliadas.'),{status:409});
@@ -786,12 +793,12 @@ async function boletaPdf(admin,id,req=null,actor=null,requestedPeriodId=null){
   }
   for(const g of gradesQ.data||[]){
     if(g.periodos_escolares?.ciclo_escolar!==cycle) continue;
-    if(requestedPeriodId&&Number(g.periodo_id)!==Number(requestedPeriodId))continue;
+    if(!periodIndex.has(String(g.periodo_id)))continue;
     const sid=g.grupo_materias?.materia_id||g.grupo_materia_id;
     const name=g.grupo_materias?.materias?.nombre||'Materia';
     // Reglas del formato aprobado: estas áreas no se imprimen en la boleta oficial.
     if(/lengua\s+ind[ií]gena|^artes$/i.test(String(name).trim())) continue;
-    if(!subjectMap.has(String(sid))||String(g.grupo_materias?.grupos?.id)!==String(s.grupo_id))throw Object.assign(Error('Materia o grupo histórico sin conciliar; consulta el expediente.'),{status:409});
+    if(!subjectMap.has(String(sid))||(!requestedPeriodId&&String(g.grupo_materias?.grupos?.id)!==String(s.grupo_id))||(requestedPeriodId&&Number(g.periodo_id)===Number(requestedPeriodId)&&String(g.grupo_materias?.grupos?.id)!==String(s.grupo_id)))throw Object.assign(Error('Materia o grupo histórico sin conciliar; consulta el expediente.'),{status:409});
     const x=subjectMap.get(String(sid));
     const pi=periodIndex.get(String(g.periodo_id));
     if(pi===undefined)throw Object.assign(Error('Periodo de la nota sin conciliar.'),{status:409});
