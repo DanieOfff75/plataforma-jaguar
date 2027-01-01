@@ -4621,7 +4621,7 @@ export default async function handler(
     }
 
     /* ARCHIVO ESCOLAR · SNAPSHOT DE EXCELENCIA */
-    if(req.method==='POST' && ['archiveAcademicGenerationCreate','archiveAcademicGenerationAuthorize'].includes(req.body?.resource)){
+    if(req.method==='POST' && ['archiveAcademicGenerationCreate','archiveAcademicGenerationAuthorize','archiveAcademicDiploma'].includes(req.body?.resource)){
       if(profile.rol!=='archivo_escolar')return res.status(403).json({ok:false,error:'Solo Archivo Escolar puede gestionar reconocimientos.'});
       if(req.body.resource==='archiveAcademicDiploma'){
         const generationId=Number(req.body.generation_id||0),studentId=Number(req.body.student_id||0);
