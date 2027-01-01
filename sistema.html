@@ -4772,7 +4772,7 @@ async function jaguarArchiveBulkDownload(format){
   }else{
    if(!window.PDFLib?.PDFDocument)throw Error('No está disponible el compilador PDF.');
    const merged=await window.PDFLib.PDFDocument.create();
-   const sources=await Promise.all(blobs.map(x=>window.PDFLib.PDFDocument.load(x.blob)));
+   const sources=await Promise.all(blobs.map(async x=>window.PDFLib.PDFDocument.load(await x.blob.arrayBuffer())));
    for(const source of sources){const pages=await merged.copyPages(source,source.getPageIndices());pages.forEach(p=>merged.addPage(p));}
    const out=await merged.save();const blob=new Blob([out],{type:'application/pdf'}),a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download='ITHLA-Documentos-Compilados-'+new Date().toISOString().slice(0,10)+'.pdf';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),15000);
   }
