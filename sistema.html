@@ -4589,7 +4589,7 @@ async function jaguarArchiveModule(section='expedientes',kind='',ownerId=0){
 
 async function jaguarArchiveBulkDownloadsModule(){
   const [rows,periodRows,groupRows]=await Promise.all([api('archiveDocuments'),api('periods'),api('groups')]);
-  const eligible=(rows||[]).filter(x=>x.puede_consultar&&x.archivo_path&&x.estado!=='anulado');
+  const eligible=(rows||[]).filter(x=>x.puede_consultar&&x.archivo_path&&x.estado!=='anulado').slice().sort(jaguarArchiveDocumentCompare);
   const sortedPeriods=(periodRows||[]).slice().sort((a,b)=>String(b.ciclo_escolar).localeCompare(String(a.ciclo_escolar))||Number(b.numero_periodo)-Number(a.numero_periodo));
   const initialCandidates=sortedPeriods[0]?await api('archiveHistoricalBoletaCandidates',{period_id:sortedPeriods[0].id}):{students:[]};
   window._jaguarBulkArchiveRows=eligible;
@@ -4721,6 +4721,13 @@ async function jaguarArchiveBulkGenerateBoletas(format){
   if(failures.length)console.warn('Boletas históricas pendientes',failures);
  }catch(e){window.__operationFeedbackMuted=false;notice?.update('error','No se pudieron generar las boletas',e.message||'Error de generación.');toast(e.message||'Error de generación.');}
 }
+function jaguarArchiveDocumentCompare(a,b){
+ const A=a?.expediente||{},B=b?.expediente||{};
+ const hasA=!!(A.nombre_completo||A.nombre||A.apellido_paterno),hasB=!!(B.nombre_completo||B.nombre||B.apellido_paterno);
+ if(hasA!==hasB)return hasA?-1:1;
+ if(hasA){const cmp=a.tipo_expediente==='alumno'&&b.tipo_expediente==='alumno'?jaguarArchiveStudentCompare(A,B):String(A.nombre_completo||A.nombre||'').localeCompare(String(B.nombre_completo||B.nombre||''),'es-MX',{sensitivity:'base',numeric:true});if(cmp)return cmp;}
+ return String(a.titulo||a.folio||'').localeCompare(String(b.titulo||b.folio||''),'es-MX',{sensitivity:'base',numeric:true});
+}
 function jaguarArchiveBulkVisible(){return [...document.querySelectorAll('#jab-rows tr[data-id]')].filter(r=>r.style.display!=='none');}
 function jaguarArchiveBulkFilter(){
  const kind=document.getElementById('jab-kind')?.value||'',group=document.getElementById('jab-group')?.value||'',grade=document.getElementById('jab-grade')?.value||'',q=(document.getElementById('jab-search')?.value||'').trim().toLocaleLowerCase('es-MX');
@@ -4734,30 +4741,39 @@ async function jaguarArchiveBulkDownload(format){
  const visible=jaguarArchiveBulkVisible();
  const selected=[...document.querySelectorAll('.jab-item:checked')].filter(x=>x.closest('tr')?.style.display!=='none').map(x=>Number(x.value));
  const ids=selected.length?selected:visible.map(x=>Number(x.dataset.id));
- const docs=(window._jaguarBulkArchiveRows||[]).filter(x=>ids.includes(Number(x.id)));
+ const docs=(window._jaguarBulkArchiveRows||[]).filter(x=>ids.includes(Number(x.id))).slice().sort(jaguarArchiveDocumentCompare);
  if(!docs.length)return toast('No hay documentos elegibles para el alcance seleccionado.');
  if(format==='pdf'&&docs.some(x=>!String(x.mime_type||'').toLowerCase().includes('pdf')))return toast('El PDF compilado solo admite archivos PDF. Usa ZIP para conservar todos los formatos.');
  const notice=window.OperationFeedback?.show('pending',format==='zip'?'Preparando archivo ZIP':'Compilando PDF','Descargando y verificando documentos del expediente…');
  window.__operationFeedbackMuted=true;
  try{
-  const blobs=[];
-  for(const doc of docs){
-   const signed=await apiPost('getArchiveDocumentUrl',{documento_id:Number(doc.id),accion:'descarga'});
-   if(!signed?.url)throw Error('No se pudo obtener acceso al documento '+(doc.folio||doc.id)+'.');
-   const response=await fetch(signed.url);if(!response.ok)throw Error('No se pudo descargar '+(doc.archivo_nombre||doc.titulo)+'.');
-   const blob=await response.blob();if(!blob.size)throw Error('El archivo '+(doc.archivo_nombre||doc.titulo)+' está vacío.');
-   blobs.push({doc,blob});
-  }
+  const blobs=new Array(docs.length),errors=[];let nextDoc=0;
+  const worker=async()=>{
+   while(true){
+    const index=nextDoc++;if(index>=docs.length)return;
+    const item=docs[index];
+    try{
+     const signed=await apiPost('getArchiveDocumentUrl',{documento_id:Number(item.id),accion:'descarga'});
+     if(!signed?.url)throw Error('No se pudo obtener acceso al documento '+(item.folio||item.id)+'.');
+     const response=await fetch(signed.url);if(!response.ok)throw Error('No se pudo descargar '+(item.archivo_nombre||item.titulo)+'.');
+     const blob=await response.blob();if(!blob.size)throw Error('El archivo '+(item.archivo_nombre||item.titulo)+' está vacío.');
+     blobs[index]={doc:item,blob};
+    }catch(e){errors.push(e.message||'Error descargando documento');}
+   }
+  };
+  await Promise.all(Array.from({length:Math.min(5,docs.length)},()=>worker()));
+  if(errors.length)throw Error(errors.slice(0,3).join(' | '));
   const safe=s=>String(s||'documento').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9_-]+/g,'_').slice(0,90);
   if(format==='zip'){
    if(!window.JSZip)throw Error('El generador ZIP no está disponible.');
    const zip=new JSZip();for(const x of blobs)zip.file(safe(x.doc.archivo_nombre||x.doc.titulo)+'.'+(String(x.doc.archivo_nombre||'').split('.').pop()||'bin'),x.blob);
-   const out=await zip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:6}});
+   const out=await zip.generateAsync({type:'blob',compression:'STORE'});
    const a=document.createElement('a'),url=URL.createObjectURL(out);a.href=url;a.download='ITHLA-Archivo-Escolar-'+new Date().toISOString().slice(0,10)+'.zip';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),15000);
   }else{
    if(!window.PDFLib?.PDFDocument)throw Error('No está disponible el compilador PDF.');
    const merged=await window.PDFLib.PDFDocument.create();
-   for(const x of blobs){const source=await window.PDFLib.PDFDocument.load(await x.blob.arrayBuffer());const pages=await merged.copyPages(source,source.getPageIndices());pages.forEach(p=>merged.addPage(p));}
+   const sources=await Promise.all(blobs.map(x=>window.PDFLib.PDFDocument.load(x.blob)));
+   for(const source of sources){const pages=await merged.copyPages(source,source.getPageIndices());pages.forEach(p=>merged.addPage(p));}
    const out=await merged.save();const blob=new Blob([out],{type:'application/pdf'}),a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download='ITHLA-Documentos-Compilados-'+new Date().toISOString().slice(0,10)+'.pdf';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),15000);
   }
   window.__operationFeedbackMuted=false;
