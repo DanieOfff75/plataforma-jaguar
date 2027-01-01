@@ -4,7 +4,7 @@ import {studentNameParts,studentRosterName,sortInstitutionalPeople,assignDenseAc
 
 test('interpreta el nombre completo con apellido paterno, materno y nombres',()=>{
   assert.deepEqual(studentNameParts({nombre_completo:'GUTIERREZ JUAREZ JUANA'}),['GUTIERREZ','JUAREZ','JUANA']);
-  assert.equal(studentRosterName({nombre_completo:'GUTIERREZ JUAREZ JUANA'}),'GUTIERREZ JUAREZ JUANA');
+  assert.equal(studentRosterName({nombre_completo:'GUTIERREZ JUAREZ JUANA'}),'Gutierrez Juarez Juana');
 });
 test('prioriza apellidos estructurados y conserva los nombres',()=>{
   const person={apellido_paterno:'Gutiérrez',apellido_materno:'Juárez',nombres:'Juana',nombre_completo:'Juana Gutiérrez Juárez'};
@@ -19,10 +19,10 @@ test('ordena padrones por paterno, materno y nombres, no por el primer nombre',(
     {nombre_completo:'GUTIERREZ PEREZ ANA'}
   ];
   assert.deepEqual(sortInstitutionalPeople(rows).map(studentRosterName),[
-    'GUTIERREZ JUAREZ ALEJANDRA',
-    'GUTIERREZ JUAREZ JUANA',
-    'GUTIERREZ PEREZ ANA',
-    'ZAMORA LOPEZ ALEJANDRO'
+    'Gutierrez Juarez Alejandra',
+    'Gutierrez Juarez Juana',
+    'Gutierrez Perez Ana',
+    'Zamora Lopez Alejandro'
   ]);
 });
 test('los empates comparten puesto sin saltar lugares posteriores',()=>{
@@ -41,4 +41,5 @@ test('los empates comparten puesto sin saltar lugares posteriores',()=>{
 
 test('reconoce apellidos compuestos con partículas sin mezclar ambos apellidos',()=>{
   assert.deepEqual(studentNameParts({nombre_completo:'DE LA CRUZ DEL RIO JUAN'}),['DE LA CRUZ','DEL RIO','JUAN']);
+  assert.equal(studentRosterName({nombre_completo:'DE LA CRUZ DEL RIO JUAN'}),'De la Cruz Del Rio Juan');
 });
