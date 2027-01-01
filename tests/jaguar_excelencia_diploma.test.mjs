@@ -20,7 +20,7 @@ for(const puesto of [1,2,3,4]){
   const page=pdf.getPage(0);
   assert.equal(Math.round(page.getWidth()),792);
   assert.equal(Math.round(page.getHeight()),612);
-  assert.equal(pdf.getTitle(),'Distinción de Excelencia Académica · Alejandro Zamora');
+  assert.equal(pdf.getTitle(),'Distinción de Excelencia Académica · ZAMORA ALEJANDRO');
  });
 }
 
