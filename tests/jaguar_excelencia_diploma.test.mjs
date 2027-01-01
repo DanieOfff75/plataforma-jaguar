@@ -23,3 +23,13 @@ for(const puesto of [1,2,3,4]){
   assert.equal(pdf.getTitle(),'Distinción de Excelencia Académica · Alejandro Zamora');
  });
 }
+
+test('diploma reemplaza símbolos fuera de WinAnsi y no cancela la emisión',async()=>{
+ const pdfBase64=await buildExcellenceDiploma({
+  ...base,
+  student:{...base.student,nombre:'GUTIERREZ JUAREZ ✦ JUANA'},
+  folio:'CAPGOE-H36FVLE6'
+ });
+ const pdf=await PDFDocument.load(Buffer.from(pdfBase64,'base64'));
+ assert.equal(pdf.getPageCount(),1);
+});
