@@ -8,7 +8,7 @@ const ui=fs.readFileSync(path.join(root,'sistema.html'),'utf8');
 const visual=fs.readFileSync(path.join(root,'lib/boleta_visual15.js'),'utf8');
 test('el recorte a dos páginas se solicita solo desde la descarga masiva',()=>{
  assert.match(ui,/bulk_two_page:true/);
- assert.match(reports,/b\.bulk_two_page===true/);
+ assert.match(reports,/typeof b\.bulk_two_page==='boolean'\?b\.bulk_two_page:null/);
  assert.match(reports,/twoPageCut:twoPageBulk===true\|\|\(twoPageBulk===null&&Boolean\(requestedPeriodId\)\)/);
  assert.match(visual,/twoPageCut\?2:1\+teacherPages\+departmentPages/);
 });
