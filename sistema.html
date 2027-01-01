@@ -4617,17 +4617,17 @@ async function jaguarArchiveBulkDownloadsModule(){
   ].join('');
 }
 function jaguarArchiveStudentNameParts(student){
- const raw=String(student?.nombre_completo||student?.nombre||'').replace(/\\s+/g,' ').trim();
+ const raw=String(student?.nombre_completo||student?.nombre||'').replace(/\s+/g,' ').trim();
  const paternal=String(student?.apellido_paterno||student?.primer_apellido||'').trim();
  const maternal=String(student?.apellido_materno||student?.segundo_apellido||'').trim();
  const given=String(student?.nombres||student?.nombre_s||student?.nombres_pila||'').trim();
  if(paternal||maternal)return [paternal,maternal,given||raw];
  if(raw.includes(',')){
   const [surnameBlock,...givenParts]=raw.split(',');
-  const surnames=surnameBlock.trim().split(/\\s+/).filter(Boolean);
+  const surnames=surnameBlock.trim().split(/\s+/).filter(Boolean);
   return [surnames[0]||'',surnames.slice(1).join(' '),givenParts.join(' ').trim()];
  }
- const words=raw.split(/\\s+/).filter(Boolean);
+ const words=raw.split(/\s+/).filter(Boolean);
  if(words.length===2)return [words[1],'',words[0]];
  if(words.length<2)return [raw,'',''];
  const particles=new Set(['DE','DEL','LA','LAS','LOS','SAN','SANTA','VAN','VON','DA','DOS']);
