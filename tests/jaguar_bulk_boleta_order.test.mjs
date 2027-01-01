@@ -16,7 +16,20 @@ test('la descarga acumulada conserva todos los periodos hasta el corte en orden'
  assert.match(reports,/periods=periods\.filter\(p=>Number\(p\.numero_periodo\)<=selectedNumber\)\.sort/);
  assert.match(reports,/if\(!periodIndex\.has\(String\(g\.periodo_id\)\)\)continue/);
 });
-test('la lista y el orden de los archivos masivos usan apellidos antes de nombres',()=>{
- assert.match(ui,/function jaguarArchiveStudentCompare/);
+test('la lista usa el formato institucional paterno, materno y nombres',()=>{
+ assert.match(ui,/function jaguarArchiveStudentNameParts/);
+ assert.match(ui,/apellido paterno \+ apellido materno \+ nombre\(s\)/);
+ assert.match(ui,/return \[first\.value,second\.value,words\.slice\(second\.next\)\.join\(' '\)\]/);
  assert.match(ui,/\.sort\(jaguarArchiveStudentCompare\)/);
+});
+test('la descarga masiva ofrece los tres grados y todos los grupos del catálogo',()=>{
+ assert.match(ui,/api\('archiveDocuments'\),api\('periods'\),api\('groups'\)/);
+ assert.match(ui,/filter\(g=>Number\(g\.grado\)>=1&&Number\(g\.grado\)<=3\)/);
+ assert.match(ui,/\[1,2,3\]\.map\(g=>/);
+ assert.doesNotMatch(ui,/<option value="6">6°<\/option>/);
+});
+test('la generación masiva procesa boletas concurrentemente y evita comprimir PDFs ya comprimidos',()=>{
+ assert.match(ui,/Math\.min\(5,students\.length\)/);
+ assert.match(ui,/await Promise\.all\(Array\.from\(\{length:Math\.min\(5,students\.length\)\}/);
+ assert.match(ui,/compression:'STORE'/);
 });
