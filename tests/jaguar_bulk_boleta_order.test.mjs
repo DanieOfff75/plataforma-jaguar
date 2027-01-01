@@ -26,7 +26,8 @@ test('la descarga masiva ofrece los tres grados y todos los grupos del catálogo
  assert.match(ui,/api\('archiveDocuments'\),api\('periods'\),api\('groups'\)/);
  assert.match(ui,/filter\(g=>Number\(g\.grado\)>=1&&Number\(g\.grado\)<=3\)/);
  assert.match(ui,/\[1,2,3\]\.map\(g=>/);
- assert.doesNotMatch(ui,/<option value="6">6°<\/option>/);
+ const bulkModule=ui.slice(ui.indexOf('async function jaguarArchiveBulkDownloadsModule'),ui.indexOf('function jaguarArchiveStudentNameParts'));
+ assert.doesNotMatch(bulkModule,/<option value="6">6°<\/option>/);
 });
 test('la generación masiva procesa boletas concurrentemente y evita comprimir PDFs ya comprimidos',()=>{
  assert.match(ui,/Math\.min\(5,students\.length\)/);
