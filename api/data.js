@@ -24,6 +24,7 @@ import { readCredentialPhoto } from '../lib/credential_photo.js';
 import { normalizeNewPeriod } from '../lib/periodos_escolares.js';
 import {finalizeGrade,gradePolicyFromRow,gradeObservations,gradeStatus} from '../lib/grade_precision.js';
 import {departmentForPlanningRole,planningVerdictSummary,planningRejectReason} from '../lib/planeaciones_dictamen.js';
+import {buildAcademicExcellence,excellenceSnapshotFolio} from '../lib/jaguar_excelencia.js';
 
 const resources = {
   groups: 'grupos',
@@ -3264,6 +3265,15 @@ async function getResource(
      ARCHIVO ESCOLAR · CONSOLIDADO
      ------------------------- */
   if(key==='archiveSchoolRecords'){if(!isArchiveManager(profile)) throw Object.assign(new Error('El historial escolar consolidado es exclusivo de Archivo Escolar.'),{status:403}); return await archiveSchoolRecords(admin,req);}
+  if(key==='archiveAcademicAwards'){
+    if(!isArchiveManager(profile))throw Object.assign(new Error('El Centro de Excelencia Académica es exclusivo de Archivo Escolar.'),{status:403});
+    return await buildAcademicExcellence(admin,{periodId:req.query?.period_id,groupId:req.query?.grupo_id,grade:req.query?.grado,turno:req.query?.turno,threshold:req.query?.minimo||9});
+  }
+  if(key==='archiveAcademicGenerations'){
+    if(!isArchiveManager(profile))throw Object.assign(new Error('No autorizado.'),{status:403});
+    const {data,error}=await admin.from('jaguar_excelencia_generaciones').select('id,folio,ciclo_escolar,periodo_id,alcance,total_revisados,total_elegibles,total_pendientes,estado,created_at,authorized_at,emitted_at').order('created_at',{ascending:false}).limit(100);
+    if(error)throw error;return data||[];
+  }
   if(key==='archiveDashboard') {
     if(!isArchiveManager(profile)) throw Object.assign(new Error('No autorizado.'),{status:403});
     return await archiveDashboard(admin);
