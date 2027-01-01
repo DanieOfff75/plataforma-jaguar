@@ -899,7 +899,7 @@ async function boletaPdf(admin,id,req=null,actor=null,requestedPeriodId=null){
   let bytes;
   try{bytes=await renderBoletaVisual15({
     institution,cycle,student:{...s,workshop:workshopName},subjects,periodLabels,
-    teachers:teacherProfiles,departments:departmentSigners,folio,qrBytes:verificationQr,
+    teachers:teacherProfiles,departments:departmentSigners,folio,qrBytes:verificationQr,twoPageCut:Boolean(requestedPeriodId),
     attendanceFaltas:absenceDays,overall,minimum,failed:summary.failed,evaluationStatus:provisional?(summary.status==='Sin evaluar'?'Sin evaluar':'En curso'):summary.status,observations,provisional,
     loadSignature:(pdf,path)=>loadSignatureImage(pdf,admin,path)
   });}catch(e){await deleteVerifiableDocument(admin,verification.id);throw e;}
