@@ -731,7 +731,7 @@ async function buildEvaluationClosure(admin,user,gmId,periodoId){
     admin.from('periodos_escolares').select('id,nombre,ciclo_escolar').eq('id',Number(periodoId)).maybeSingle()
   ]);
   for(const q of [cQ,studentsQ,sQ,pQ]) if(q.error) throw q.error;
-  const componentes=cQ.data||[]; const students=studentsQ.data||[]; const scores=sQ.data||[];
+  const componentes=cQ.data||[]; const students=sortInstitutionalPeople(studentsQ.data||[]); const scores=sQ.data||[];
   const total=componentes.reduce((a,x)=>a+Number(x.ponderacion||0),0);
   if(Math.abs(total-100)>0.001) throw Object.assign(new Error(`La ponderación debe sumar exactamente 100%. Actualmente suma ${total.toFixed(2)}%.`),{status:400});
   if(!componentes.length) throw Object.assign(new Error('La rúbrica no tiene actividades.'),{status:400});
@@ -2815,7 +2815,7 @@ async function getResource(
     const gid=Number(req.query?.grupo_id||0); if(!gid)throw Object.assign(new Error('Grupo no válido.'),{status:400});
     const {data:me,error:meErr}=await admin.from('alumnos').select('grupo_id,grupos(grado)').eq('id',student.id).maybeSingle(); if(meErr)throw meErr;
     const {data:g,error:ge}=await admin.from('grupos').select('id,grado,activo').eq('id',gid).maybeSingle(); if(ge)throw ge; if(!g||g.activo===false||Number(g.grado)!==Number(me?.grupos?.grado))throw Object.assign(new Error('Grupo no válido para intercambio.'),{status:409});
-    const {data,error}=await admin.from('alumnos').select('id,nombre_completo,matricula,grupo_id,sexo,grupos(clave,grado,turno)').eq('grupo_id',gid).eq('activo',true).order('nombre_completo'); if(error)throw error; return data||[];
+    const {data,error}=await admin.from('alumnos').select('id,nombre_completo,matricula,grupo_id,sexo,grupos(clave,grado,turno)').eq('grupo_id',gid).eq('activo',true).order('nombre_completo'); if(error)throw error; return sortInstitutionalPeople(data||[]);
   }
 
   if (key === 'groupExchangeRequests') {
