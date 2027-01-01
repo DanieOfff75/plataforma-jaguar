@@ -1748,35 +1748,35 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});initA
 async function apiQuery(resource,params={}){const {data:{session}}=await supabaseClient.auth.getSession();if(!session)throw Error('Sesión inválida.');const qs=new URLSearchParams({resource,...Object.fromEntries(Object.entries(params).map(([k,v])=>[k,String(v)]))});const r=await fetch('/api/data?'+qs.toString(),{headers:{Authorization:'Bearer '+session.access_token}});const d=await jaguarReadJson(r);if(!r.ok||!d.ok)throw Error(d.error||'Error de servidor.');return d.data}
 async function apiPost(resource,body={}){return api(resource,{method:'POST',body:{resource,...body}})}
 
-// Formato visible: APELLIDO PATERNO APELLIDO MATERNO NOMBRE(S), siempre en MAYÚSCULAS.
+// Orden de exhibición institucional: APELLIDO PATERNO, APELLIDO MATERNO, NOMBRE(S).
+// No se modifica el nombre almacenado en Supabase ni la identidad usada por las cuentas.
 function jaguarNombreInstitucional(persona){
  const r=typeof persona==='string'?{nombre_completo:persona}:(persona||{});
  const clean=v=>String(v??'').replace(/\s+/g,' ').trim();
- const upper=v=>clean(v).toLocaleUpperCase('es-MX');
  const a=clean(r.apellido_paterno??r.primer_apellido),b=clean(r.apellido_materno??r.segundo_apellido);
  let n=clean(r.nombres??r.nombre_s??r.nombres_pila);
  const raw=clean(r.nombre_completo??r.name??r.nombre);
  if(a||b){
-  if(!n&&raw){
-   const prefix=clean(`${a} ${b}`),u=upper(raw),p=upper(prefix);
-   if(p&&u.startsWith(p))n=clean(raw.slice(prefix.length));
-   else if(p&&u.endsWith(p))n=clean(raw.slice(0,-prefix.length));
-   else n=raw;
-  }
-  return upper([a,b,n].filter(Boolean).join(' ')||raw||'SIN NOMBRE');
+   if(!n&&raw){
+     const suffix=clean(`${a} ${b}`),lower=raw.toLocaleUpperCase('es-MX'),su=suffix.toLocaleUpperCase('es-MX');
+     if(suffix&&lower.endsWith(su))n=clean(raw.slice(0,-suffix.length));
+     else if(suffix&&lower.startsWith(su))n=clean(raw.slice(suffix.length));
+     else if(!lower.includes(a.toLocaleUpperCase('es-MX')))n=raw;
+     else return raw;
+   }
+   return [a,b,n].filter(Boolean).join(' ')||raw||'Sin nombre';
  }
- if(!raw)return 'SIN NOMBRE';
- if(raw.includes(',')){const z=raw.split(',');return upper(`${clean(z[0])} ${clean(z.slice(1).join(' '))}`);}
- const words=raw.split(/\s+/).filter(Boolean);
- if(words.length===1)return upper(raw);
- if(words.length===2)return upper(`${words[1]} ${words[0]}`);
- const particles=new Set(['DE','DEL','LA','LAS','LOS','SAN','SANTA','VAN','VON','DA','DAS','DOS','DI','DU']);
- const takeEnd=end=>{let start=end-1;while(start>0&&particles.has(words[start-1].toLocaleUpperCase('es-MX')))start--;return {value:words.slice(start,end).join(' '),start};};
- const maternal=takeEnd(words.length),paternal=takeEnd(maternal.start);
- return upper([paternal.value,maternal.value,words.slice(0,paternal.start).join(' ')].filter(Boolean).join(' '));
+ if(!raw)return 'Sin nombre';
+ if(r.nombre_orden==='institucional'||r.orden_institucional===true)return raw;
+ if(raw.includes(',')){const z=raw.split(',');return `${clean(z[0])} ${clean(z.slice(1).join(' '))}`.trim();}
+ const words=raw.split(' ');if(words.length<3)return raw;
+ const particles=new Set(['DE','DEL','LA','LAS','LOS','SAN','SANTA']);
+ const surname=()=>{const parts=[words.pop()];if(words.length&&particles.has(words[words.length-1].toLocaleUpperCase('es'))){const x=words.pop();parts.unshift(x);if(/^(LA|LOS|LAS)$/i.test(x)&&words.length&&/^DE$/i.test(words[words.length-1]))parts.unshift(words.pop());}return parts.join(' ')};
+ const mat=surname(),pat=surname();return [pat,mat,words.join(' ')].filter(Boolean).join(' ');
 }
-const jaguarPersonaCollator=new Intl.Collator('es-MX',{sensitivity:'base',numeric:true});
+const jaguarPersonaCollator=new Intl.Collator('es',{sensitivity:'base',numeric:true});
 function jaguarOrdenarPersonas(rows){return [...(rows||[])].sort((a,b)=>jaguarPersonaCollator.compare(jaguarNombreInstitucional(a),jaguarNombreInstitucional(b))||jaguarPersonaCollator.compare(String(a?.matricula??a?.numero_empleado??''),String(b?.matricula??b?.numero_empleado??'')));}
+
 function sortStudents(rows){return jaguarOrdenarPersonas(rows)}
 function printPdf(title,html){
  const w=window.open('','_blank','width=1100,height=850');
@@ -4616,36 +4616,41 @@ async function jaguarArchiveBulkDownloadsModule(){
   ].join('');
 }
 function jaguarArchiveStudentNameParts(student){
- const clean=v=>String(v??'').replace(/\s+/g,' ').trim();
- const raw=clean(student?.nombre_completo||student?.nombre||'');
- const paternal=clean(student?.apellido_paterno||student?.primer_apellido||'');
- const maternal=clean(student?.apellido_materno||student?.segundo_apellido||'');
- let given=clean(student?.nombres||student?.nombre_s||student?.nombres_pila||'');
+ const raw=String(student?.nombre_completo||student?.nombre||'').replace(/\s+/g,' ').trim();
+ const paternal=String(student?.apellido_paterno||student?.primer_apellido||'').trim();
+ const maternal=String(student?.apellido_materno||student?.segundo_apellido||'').trim();
+ let given=String(student?.nombres||student?.nombre_s||student?.nombres_pila||'').trim();
  if(paternal||maternal){
   if(!given&&raw){
-   const prefix=clean(paternal+' '+maternal),u=raw.toLocaleUpperCase('es-MX'),p=prefix.toLocaleUpperCase('es-MX');
-   if(p&&u.startsWith(p))given=clean(raw.slice(prefix.length));
-   else if(p&&u.endsWith(p))given=clean(raw.slice(0,-prefix.length));
-   else given=raw;
+   let remaining=raw;
+   for(const surname of [paternal,maternal].filter(Boolean)){
+    const at=remaining.toLocaleLowerCase('es-MX').indexOf(surname.toLocaleLowerCase('es-MX'));
+    if(at>=0)remaining=remaining.slice(0,at)+' '+remaining.slice(at+surname.length);
+   }
+   given=remaining.replace(/\s+/g,' ').trim();
   }
   return [paternal,maternal,given];
  }
- if(!raw)return ['','',''];
+ const particles=new Set(['DE','DEL','LA','LAS','LOS','SAN','SANTA','VAN','VON','DA','DAS','DOS','DI','DU']);
+ const takeSurname=(words,start)=>{
+  let i=start;
+  while(i<words.length&&particles.has(words[i].toLocaleUpperCase('es-MX')))i++;
+  if(i<words.length)i++;
+  return {value:words.slice(start,i).join(' '),next:i};
+ };
  if(raw.includes(',')){
   const [surnameBlock,...givenParts]=raw.split(',');
-  const words=clean(surnameBlock).split(/\s+/).filter(Boolean);
-  const particles=new Set(['DE','DEL','LA','LAS','LOS','SAN','SANTA','VAN','VON','DA','DAS','DOS','DI','DU']);
-  const take=(start)=>{let i=start;while(i<words.length&&particles.has(words[i].toLocaleUpperCase('es-MX')))i++;if(i<words.length)i++;return {value:words.slice(start,i).join(' '),next:i};};
-  const first=take(0),second=take(first.next);
-  return [first.value,second.value,clean(givenParts.join(' '))];
+  const words=surnameBlock.trim().split(/\s+/).filter(Boolean);
+  const first=takeSurname(words,0),second=takeSurname(words,first.next);
+  return [first.value,second.value,givenParts.join(' ').trim()];
  }
+ // Convención institucional: apellido paterno + apellido materno + nombre(s).
  const words=raw.split(/\s+/).filter(Boolean);
- if(words.length===1)return [words[0],'',''];
- if(words.length===2)return [words[1],'',words[0]];
- const particles=new Set(['DE','DEL','LA','LAS','LOS','SAN','SANTA','VAN','VON','DA','DAS','DOS','DI','DU']);
- const takeEnd=end=>{let start=end-1;while(start>0&&particles.has(words[start-1].toLocaleUpperCase('es-MX')))start--;return {value:words.slice(start,end).join(' '),start};};
- const maternalPart=takeEnd(words.length),paternalPart=takeEnd(maternalPart.start);
- return [paternalPart.value,maternalPart.value,words.slice(0,paternalPart.start).join(' ')];
+ if(words.length<2)return [raw,'',''];
+ const first=takeSurname(words,0);
+ if(first.next>=words.length)return [first.value,'',''];
+ const second=takeSurname(words,first.next);
+ return [first.value,second.value,words.slice(second.next).join(' ')];
 }
 function jaguarArchiveStudentCompare(a,b){
  const A=jaguarArchiveStudentNameParts(a),B=jaguarArchiveStudentNameParts(b);
@@ -4653,7 +4658,8 @@ function jaguarArchiveStudentCompare(a,b){
  return String(a?.matricula||'').localeCompare(String(b?.matricula||''),'es-MX',{sensitivity:'base',numeric:true});
 }
 function jaguarArchiveStudentDisplayName(student){
- return jaguarArchiveStudentNameParts(student).filter(Boolean).join(' ').toLocaleUpperCase('es-MX')||'SIN NOMBRE';
+ const particles=new Set(['DE','DEL','LA','LAS','LOS','SAN','SANTA','VAN','VON','DA','DAS','DOS','DI','DU']);
+ return jaguarArchiveStudentNameParts(student).filter(Boolean).map(part=>part.toLocaleLowerCase('es-MX').split(' ').filter(Boolean).map((word,index)=>index>0&&particles.has(word.toLocaleUpperCase('es-MX'))?word:word.charAt(0).toLocaleUpperCase('es-MX')+word.slice(1)).join(' ')).join(' ')||'Sin nombre';
 }
 function jaguarArchiveBulkStudentRowsHtml(rows){
  return (rows||[]).map(x=>{
