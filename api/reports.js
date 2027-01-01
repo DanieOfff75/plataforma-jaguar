@@ -723,6 +723,23 @@ async function boletaPdf(admin,id,req=null,actor=null,requestedPeriodId=null){
     admin.from('jaguar_precision_calificaciones').select('minima_aprobatoria').eq('ciclo_escolar',cycle).maybeSingle()
   ]);
   for(const q of [gradesQ,periodsQ,scheduleTeachersQ,groupSubjectsQ,policyQ]) if(q.error) throw q.error;
+  // Una boleta histórica debe usar el grupo que tenía el alumno en ese periodo,
+  // no el grupo actual al que fue promovido después.
+  if(requestedPeriodId){
+    const historicGroupIds=[...new Set((gradesQ.data||[]).filter(g=>Number(g.periodo_id)===Number(requestedPeriodId)).map(g=>Number(g.grupo_materias?.grupos?.id)).filter(Number.isSafeInteger))];
+    if(historicGroupIds.length!==1)throw Object.assign(Error('No se pudo reconstruir un único grupo histórico para ese periodo. No se generará una boleta con materias de otro grado.'),{status:409});
+    const historicGroupId=historicGroupIds[0];
+    const [historicGroupQ,historicSubjectsQ,historicSchedulesQ]=await Promise.all([
+      admin.from('grupos').select('id,clave,grado,letra,turno').eq('id',historicGroupId).maybeSingle(),
+      admin.from('grupo_materias').select('id,grupo_id,materia_id,materias(id,nombre)').eq('grupo_id',historicGroupId).eq('activo',true),
+      admin.from('horarios').select('grupo_materias!inner(id,grupo_id,materia_id,materias(id,nombre)),docente:docentes(id,nombre_completo,correo,auth_user_id)').eq('grupo_materias.grupo_id',historicGroupId).eq('ciclo_escolar',cycle)
+    ]);
+    for(const q of [historicGroupQ, historicSubjectsQ, historicSchedulesQ])if(q.error)throw q.error;
+    if(!historicGroupQ.data)throw Object.assign(Error('El grupo histórico ya no está disponible.'),{status:409});
+    s.grupo_id=historicGroupId;s.grupos=historicGroupQ.data;
+    groupSubjectsQ.data=historicSubjectsQ.data||[];
+    scheduleTeachersQ.data=historicSchedulesQ.data||[];
+  }
 
   let workshopName='Sin taller asignado';
   try{const {data:ws}=await admin.from('inscripciones_talleres').select('talleres(nombre),estado,ciclo_escolar').eq('alumno_id',id).eq('estado','inscrito').eq('ciclo_escolar',cycle).order('id',{ascending:false}).limit(1).maybeSingle();if(ws?.talleres?.nombre)workshopName=ws.talleres.nombre;}catch{}
