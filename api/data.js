@@ -4623,12 +4623,13 @@ export default async function handler(
         const report=await buildAcademicExcellence(adminClient,{periodId:input.period_id,groupId:input.grupo_id,grade:input.grado,turno:input.turno,threshold:input.minimo||9});
         const selected=Array.isArray(input.alumno_ids)&&input.alumno_ids.length?new Set(input.alumno_ids.map(Number)):null;
         const scoped=report.students.filter(x=>!selected||selected.has(Number(x.studentId)));
+        const snapshotSource=selected?scoped.filter(x=>x.elegible):report.students.filter(x=>x.elegible);
         const folio=excellenceSnapshotFolio();
-        const snapshot=scoped.map(x=>({...x,emitido:false}));
+        const snapshot=snapshotSource.map(x=>({...x,emitido:false}));
         const {data,error}=await adminClient.from('jaguar_excelencia_generaciones').insert({
           folio,ciclo_escolar:report.period.ciclo_escolar,periodo_id:report.period.id,
           alcance:{periodo:report.period.nombre,numero_periodo:report.period.numero_periodo,grupo_id:input.grupo_id||null,grado:input.grado||null,turno:input.turno||null,minimo:report.threshold,seleccion: selected?'manual':'todos_elegibles',alumno_ids:selected?[...selected]:null},
-          resultados:snapshot,estado:'borrador',total_revisados:scoped.length,total_elegibles:scoped.filter(x=>x.elegible).length,total_pendientes:scoped.filter(x=>!x.completas).length,created_by:user.id
+          resultados:snapshot,estado:'borrador',total_revisados:scoped.length,total_elegibles:snapshotSource.length,total_pendientes:scoped.filter(x=>!x.completas).length,created_by:user.id
         }).select('id,folio,estado,total_revisados,total_elegibles,total_pendientes').single();
         if(error)throw error;
         return res.status(200).json({ok:true,data:{generation:data,period:report.period}});
