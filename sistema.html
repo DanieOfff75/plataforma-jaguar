@@ -4716,7 +4716,7 @@ async function jaguarExcelenciaPanel(){
       <div class="flex flex-wrap gap-2 mt-4"><button class="btn primary" onclick="jaguarExcelenciaPreview()">Consultar clasificación</button><button class="btn" onclick="jaguarExcelenciaSelectAll(true)">Seleccionar todos</button><button class="btn" onclick="jaguarExcelenciaSelectAll(false)">Limpiar selección</button></div>
     </div>
     <div id="jex-results" class="card"><p class="text-sm" style="color:var(--j-muted)">Selecciona un periodo y consulta la clasificación para revisar alumnos elegibles y pendientes.</p></div>
-    <div class="card"><h3>🗂️ Historial de generaciones</h3><p class="text-sm mt-1" style="color:var(--j-muted)">Cada generación guarda una fotografía inmutable de los resultados para conservar el reconocimiento histórico.</p><div class="scroll mt-3"><table class="table"><thead><tr><th>Folio</th><th>Ciclo / periodo</th><th>Revisados</th><th>Elegibles</th><th>Pendientes</th><th>Estado</th><th>Fecha</th><th>Acción</th></tr></thead><tbody>${(history||[]).map(x=>`<tr><td><b>${esc(x.folio)}</b></td><td>${esc(x.ciclo_escolar)} · #${Number(x.periodo_id)}</td><td>${Number(x.total_revisados)}</td><td>${Number(x.total_elegibles)}</td><td>${Number(x.total_pendientes)}</td><td><span class="chip">${esc(x.estado)}</span></td><td>${esc(x.created_at?new Date(x.created_at).toLocaleString('es-MX'):'—')}</td><td>${x.estado==='borrador'?`<button class="btn primary" onclick="jaguarExcelenciaAuthorize(${Number(x.id)})">Revisar y autorizar</button>`:['autorizada','emitida'].includes(x.estado)?`<button class="btn" onclick="jaguarExcelenciaDiplomas(${Number(x.id)})">Emitir / descargar diplomas</button>`:'—'}</td></tr>`).join('')||'<tr><td colspan="8">Todavía no hay generaciones guardadas.</td></tr>'}</tbody></table></div></div>
+    <div class="card"><h3>🗂️ Historial de generaciones</h3><p class="text-sm mt-1" style="color:var(--j-muted)">Cada generación guarda una fotografía inmutable de los resultados para conservar el reconocimiento histórico.</p><div class="scroll mt-3"><table class="table"><thead><tr><th>Folio</th><th>Ciclo / periodo</th><th>Revisados</th><th>Elegibles</th><th>Pendientes</th><th>Estado</th><th>Fecha</th><th>Acción</th></tr></thead><tbody>${(history||[]).map(x=>`<tr><td><b>${esc(x.folio)}</b></td><td>${esc(x.ciclo_escolar)} · #${Number(x.periodo_id)}</td><td>${Number(x.total_revisados)}</td><td>${Number(x.total_elegibles)}</td><td>${Number(x.total_pendientes)}</td><td><span class="chip">${esc(x.estado)}</span></td><td>${esc(x.created_at?new Date(x.created_at).toLocaleString('es-MX'):'—')}</td><td>${x.estado==='borrador'?`<button class="btn primary" onclick="jaguarExcelenciaAuthorize(${Number(x.id)})">Revisar y autorizar</button>`:['autorizada','emitida'].includes(x.estado)?`<div class="flex flex-wrap gap-2"><button class="btn" onclick="jaguarExcelenciaDiplomas(${Number(x.id)},'zip')">Diplomas ZIP</button><button class="btn" onclick="jaguarExcelenciaDiplomas(${Number(x.id)},'pdf')">PDF compilado</button></div>`:'—'}</td></tr>`).join('')||'<tr><td colspan="8">Todavía no hay generaciones guardadas.</td></tr>'}</tbody></table></div></div>
   </div>`;
 }
 async function jaguarExcelenciaPreview(){
@@ -4735,19 +4735,42 @@ async function jaguarExcelenciaPreview(){
       <p class="text-xs mt-3" style="color:var(--j-muted)">Si no marcas alumnos, la generación incluye a todos los alumnos elegibles del alcance. Los empates comparten puesto y el siguiente lugar conserva la posición ordinal (1, 1, 3).</p>`;
   }catch(e){box.innerHTML=`<p class="text-sm" style="color:#D97757">${esc(e.message||'No se pudo consultar la clasificación.')}</p>`;}
 }
-async function jaguarExcelenciaDiplomas(id){
-  if(!confirm('Se emitirán PDFs individuales con folio y QR verificable para cada alumno elegible de esta generación. ¿Continuar?'))return;
+async function jaguarExcelenciaDiplomas(id,format='zip'){
+  if(!confirm('Se emitirán los PDFs individuales con folio y QR verificable de esta generación y se reunirán en '+(format==='zip'?'un ZIP':'un PDF compilado')+'. ¿Continuar?'))return;
+  const notice=window.OperationFeedback?.show('pending','Emitiendo reconocimientos','Preparando los diplomas autorizados…');
+  window.__operationFeedbackMuted=true;
   try{
-    const g=await api('archiveAcademicGenerationDetail',{id});const rows=(g.resultados||[]).filter(x=>x.elegible&&x.puesto);
-    if(!rows.length){toast('La generación no contiene alumnos elegibles.','warning');return;}
-    let done=0;
-    for(const student of rows){
-      const r=await api('archiveAcademicDiploma',{method:'POST',body:{resource:'archiveAcademicDiploma',generation_id:id,student_id:student.studentId}});
-      const raw=atob(r.pdf_base64),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
-      const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));const a=document.createElement('a');a.href=url;a.download=r.filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),15000);done++;
+    const g=await api('archiveAcademicGenerationDetail',{id});
+    const rows=(g.resultados||[]).filter(x=>x.elegible&&x.puesto);
+    if(!rows.length)throw Error('La generación no contiene alumnos elegibles.');
+    const files=[],failures=[];
+    for(let i=0;i<rows.length;i++){
+      const student=rows[i];
+      try{
+        const r=await api('archiveAcademicDiploma',{method:'POST',body:{resource:'archiveAcademicDiploma',generation_id:id,student_id:student.studentId}});
+        if(!r?.pdf_base64)throw Error('El servidor no devolvió el PDF.');
+        const raw=atob(r.pdf_base64),bytes=new Uint8Array(raw.length);for(let j=0;j<raw.length;j++)bytes[j]=raw.charCodeAt(j);
+        if(!bytes.length)throw Error('PDF vacío.');
+        files.push({student,filename:r.filename||('Reconocimiento-'+student.matricula+'.pdf'),bytes});
+      }catch(e){failures.push({student,error:e.message||'Error desconocido'});}
+      notice?.update('pending','Emitiendo reconocimientos',\`\${i+1} de \${rows.length} procesados · \${files.length} listos · \${failures.length} pendientes.\`);
     }
-    toast(done+' diploma(s) emitido(s) y descargado(s).','success');await jaguarArchiveOpen('excelencia');
-  }catch(e){toast(e.message||'No se pudieron emitir los diplomas.','error');}
+    if(!files.length)throw Error('No se pudo emitir ningún diploma. '+failures.slice(0,3).map(x=>x.student.matricula+': '+x.error).join(' | '));
+    if(format==='zip'){
+      if(!window.JSZip)throw Error('No está disponible el generador ZIP.');
+      const zip=new JSZip();for(const f of files){const name=String(f.student.matricula||f.student.studentId).replace(/[^a-zA-Z0-9_-]+/g,'_');zip.file(name+'-Reconocimiento.pdf',f.bytes);}
+      const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:6}}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='ITHLA-Reconocimientos-'+String(g.folio||id)+'.zip';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),15000);
+    }else{
+      if(!window.PDFLib?.PDFDocument)throw Error('No está disponible el compilador PDF.');
+      const merged=await window.PDFLib.PDFDocument.create();
+      for(const f of files){const source=await window.PDFLib.PDFDocument.load(f.bytes);const pages=await merged.copyPages(source,source.getPageIndices());pages.forEach(p=>merged.addPage(p));}
+      const bytes=await merged.save(),blob=new Blob([bytes],{type:'application/pdf'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='ITHLA-Reconocimientos-'+String(g.folio||id)+'.pdf';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),15000);
+    }
+    window.__operationFeedbackMuted=false;
+    notice?.update('success','Reconocimientos listos',\`\${files.length} diploma(s) emitidos con folio y QR.\${failures.length?' '+failures.length+' alumno(s) quedaron pendientes.':''}\`);
+    if(failures.length)console.warn('Diplomas pendientes',failures);
+    await jaguarArchiveOpen('excelencia');
+  }catch(e){window.__operationFeedbackMuted=false;notice?.update('error','No se pudieron emitir los diplomas',e.message||'Error de emisión.');toast(e.message||'No se pudieron emitir los diplomas.');}
 }
 async function jaguarExcelenciaAuthorize(id){
   if(!confirm('¿Confirmas que revisaste la clasificación y autorizas este snapshot? Una vez autorizado, sus resultados quedan congelados.'))return;
