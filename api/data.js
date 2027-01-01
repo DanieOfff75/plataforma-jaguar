@@ -4631,12 +4631,17 @@ export default async function handler(
         if(!student||!student.elegible||!student.puesto)return res.status(404).json({ok:false,error:'El alumno no tiene un reconocimiento elegible en esta generación.'});
         const {data:period,error:pe}=await adminClient.from('periodos_escolares').select('id,nombre,ciclo_escolar,numero_periodo').eq('id',generation.periodo_id).single();if(pe)throw pe;
         const institution=await getInstitution(adminClient);
-        const folio=generation.folio+'-'+String(student.studentId);
-        const verified=await registerVerifiableDocument(adminClient,{folio,tipo:'excelencia_academica',titulo:'Reconocimiento de excelencia académica',alumno_id:student.studentId,payload:{nombre:student.nombre,matricula:student.matricula,puesto:student.puesto,promedio:student.promedio,ciclo:generation.ciclo_escolar,periodo:period.nombre},created_by:user.id,req});
-        const qr=await qrPng(verified.verificationUrl,{size:240});
-        const pdf=await buildExcellenceDiploma({student,period,institution,folio,verificationUrl:verified.verificationUrl,qrBytes:qr});
-        await adminClient.from('jaguar_excelencia_generaciones').update({estado:'emitida',emitted_at:new Date().toISOString()}).eq('id',generation.id);
-        return res.status(200).json({ok:true,data:{filename:'Reconocimiento-'+String(student.matricula||student.studentId)+'.pdf',pdf_base64:pdf,folio,verification_url:verified.verificationUrl}});
+        let folio=student.folio_emision||generation.folio+'-'+String(student.studentId);
+        let verificationUrl=student.verification_url||'';
+        if(!verificationUrl){
+          const verified=await registerVerifiableDocument(adminClient,{folio,tipo:'excelencia_academica',titulo:'Reconocimiento de excelencia académica',alumno_id:student.studentId,payload:{nombre:student.nombre,matricula:student.matricula,puesto:student.puesto,promedio:student.promedio,ciclo:generation.ciclo_escolar,periodo:period.nombre},created_by:user.id,req});
+          verificationUrl=verified.verificationUrl;
+          const results=(generation.resultados||[]).map(x=>Number(x.studentId)===studentId?{...x,emitido:true,folio_emision:folio,verification_url:verificationUrl}:x);
+          const {error:saveError}=await adminClient.from('jaguar_excelencia_generaciones').update({resultados:results,estado:'emitida',emitted_at:new Date().toISOString()}).eq('id',generation.id);if(saveError)throw saveError;
+        }
+        const qr=await qrPng(verificationUrl,{size:240});
+        const pdf=await buildExcellenceDiploma({student,period,institution,folio,verificationUrl,qrBytes:qr});
+        return res.status(200).json({ok:true,data:{filename:'Reconocimiento-'+String(student.matricula||student.studentId)+'.pdf',pdf_base64:pdf,folio,verification_url:verificationUrl}});
       }
       if(req.body.resource==='archiveAcademicGenerationCreate'){
         const input=req.body.payload||{};
