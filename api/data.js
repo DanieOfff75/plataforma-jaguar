@@ -4615,6 +4615,33 @@ export default async function handler(
       return res.status(200).json({ok:true,data:{period:data.period},message:data.changed?`Periodo actual: ${data.period.nombre}. Los horarios no cambiaron.`:'Ese periodo ya es el actual.'});
     }
 
+    /* ARCHIVO ESCOLAR · SNAPSHOT DE EXCELENCIA */
+    if(req.method==='POST' && ['archiveAcademicGenerationCreate','archiveAcademicGenerationAuthorize'].includes(req.body?.resource)){
+      if(profile.rol!=='archivo_escolar')return res.status(403).json({ok:false,error:'Solo Archivo Escolar puede gestionar reconocimientos.'});
+      if(req.body.resource==='archiveAcademicGenerationCreate'){
+        const input=req.body.payload||{};
+        const report=await buildAcademicExcellence(adminClient,{periodId:input.period_id,groupId:input.grupo_id,grade:input.grado,turno:input.turno,threshold:input.minimo||9});
+        const selected=Array.isArray(input.alumno_ids)&&input.alumno_ids.length?new Set(input.alumno_ids.map(Number)):null;
+        const scoped=report.students.filter(x=>!selected||selected.has(Number(x.studentId)));
+        const folio=excellenceSnapshotFolio();
+        const snapshot=scoped.map(x=>({...x,emitido:false}));
+        const {data,error}=await adminClient.from('jaguar_excelencia_generaciones').insert({
+          folio,ciclo_escolar:report.period.ciclo_escolar,periodo_id:report.period.id,
+          alcance:{periodo:report.period.nombre,numero_periodo:report.period.numero_periodo,grupo_id:input.grupo_id||null,grado:input.grado||null,turno:input.turno||null,minimo:report.threshold,seleccion: selected?'manual':'todos_elegibles',alumno_ids:selected?[...selected]:null},
+          resultados:snapshot,estado:'borrador',total_revisados:scoped.length,total_elegibles:scoped.filter(x=>x.elegible).length,total_pendientes:scoped.filter(x=>!x.completas).length,created_by:user.id
+        }).select('id,folio,estado,total_revisados,total_elegibles,total_pendientes').single();
+        if(error)throw error;
+        return res.status(200).json({ok:true,data:{generation:data,period:report.period}});
+      }
+      const id=Number(req.body.id||0);if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({ok:false,error:'Generación inválida.'});
+      const {data:row,error:re}=await adminClient.from('jaguar_excelencia_generaciones').select('id,estado,resultados').eq('id',id).maybeSingle();
+      if(re)throw re;if(!row)return res.status(404).json({ok:false,error:'No se encontró la generación.'});
+      if(row.estado!=='borrador')return res.status(409).json({ok:false,error:'Solo se puede autorizar una generación en borrador.'});
+      const {data:updated,error:ue}=await adminClient.from('jaguar_excelencia_generaciones').update({estado:'autorizada',authorized_by:user.id,authorized_at:new Date().toISOString()}).eq('id',id).eq('estado','borrador').select('id,folio,estado,authorized_at').single();
+      if(ue)throw ue;
+      return res.status(200).json({ok:true,data:updated});
+    }
+
     /* GENERADOR DE HORARIOS */
     if (
       req.method === 'POST' &&
