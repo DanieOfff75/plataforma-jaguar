@@ -24,8 +24,10 @@ jobs:
       - name: Install PDF renderer
         run: npm install --no-save --no-package-lock pdf-lib
       - name: Check server and PDF renderer syntax
-        run: node --check api/reports.js && node --check lib/boleta_visual15.js && node --check lib/jaguar_excelencia_diploma.js
+        run: node --check api/reports.js && node --check api/data.js && node --check lib/boleta_visual15.js && node --check lib/institutional_names.js && node --check lib/jaguar_excelencia.js && node --check lib/jaguar_excelencia_diploma.js
       - name: Test cumulative bulk boleta rules
         run: node --test tests/jaguar_bulk_boleta_order.test.mjs
+      - name: Test institutional student names and dense award places
+        run: node --test tests/jaguar_institutional_names.test.mjs
       - name: Test institutional diploma PDFs
         run: node --test tests/jaguar_excelencia_diploma.test.mjs
