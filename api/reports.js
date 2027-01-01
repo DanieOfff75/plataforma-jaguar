@@ -731,7 +731,7 @@ async function boletaPdf(admin,id,req=null,actor=null,requestedPeriodId=null){
     const historicGroupId=historicGroupIds[0];
     const [historicGroupQ,historicSubjectsQ,historicSchedulesQ]=await Promise.all([
       admin.from('grupos').select('id,clave,grado,letra,turno').eq('id',historicGroupId).maybeSingle(),
-      admin.from('grupo_materias').select('id,grupo_id,materia_id,materias(id,nombre)').eq('grupo_id',historicGroupId).eq('activo',true),
+      admin.from('grupo_materias').select('id,grupo_id,materia_id,materias(id,nombre)').eq('grupo_id',historicGroupId),
       admin.from('horarios').select('grupo_materias!inner(id,grupo_id,materia_id,materias(id,nombre)),docente:docentes(id,nombre_completo,correo,auth_user_id)').eq('grupo_materias.grupo_id',historicGroupId).eq('ciclo_escolar',cycle)
     ]);
     for(const q of [historicGroupQ, historicSubjectsQ, historicSchedulesQ])if(q.error)throw q.error;
