@@ -16,10 +16,9 @@ test('la descarga acumulada conserva todos los periodos hasta el corte en orden'
  assert.match(reports,/periods=periods\.filter\(p=>Number\(p\.numero_periodo\)<=selectedNumber\)\.sort/);
  assert.match(reports,/if\(!periodIndex\.has\(String\(g\.periodo_id\)\)\)continue/);
 });
-test('la lista usa el formato institucional paterno, materno y nombres',()=>{
+test('la lista presenta apellidos primero y mantiene MAYÚSCULAS',()=>{
  assert.match(ui,/function jaguarArchiveStudentNameParts/);
- assert.match(ui,/apellido paterno \+ apellido materno \+ nombre\(s\)/);
- assert.match(ui,/return \[first\.value,second\.value,words\.slice\(second\.next\)\.join\(' '\)\]/);
+ assert.match(ui,/toLocaleUpperCase\('es-MX'\)/);
  assert.match(ui,/\.sort\(jaguarArchiveStudentCompare\)/);
 });
 test('la descarga masiva ofrece los tres grados y todos los grupos del catálogo',()=>{
