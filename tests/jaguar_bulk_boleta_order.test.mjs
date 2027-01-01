@@ -9,7 +9,7 @@ const visual=fs.readFileSync(path.join(root,'lib/boleta_visual15.js'),'utf8');
 test('el recorte a dos páginas se solicita solo desde la descarga masiva',()=>{
  assert.match(ui,/bulk_two_page:true/);
  assert.match(reports,/b\.bulk_two_page===true/);
- assert.match(reports,/twoPageCut:Boolean\(twoPageBulk\)/);
+ assert.match(reports,/twoPageCut:twoPageBulk===true\|\|\(twoPageBulk===null&&Boolean\(requestedPeriodId\)\)/);
  assert.match(visual,/twoPageCut\?2:1\+teacherPages\+departmentPages/);
 });
 test('la descarga acumulada conserva todos los periodos hasta el corte en orden',()=>{
