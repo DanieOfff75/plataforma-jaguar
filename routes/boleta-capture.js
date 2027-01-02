@@ -33,9 +33,15 @@ export default async function handler(req,res){
    const token=String(req.query.token||''),clientId=String(req.query.clientId||''),hasClientId=/^[a-f0-9]{64}$/i.test(clientId);
    if(!/^[a-f0-9]{64}$/i.test(token)||(clientId&&!hasClientId))throw fail('Enlace de captura inválido. Abre nuevamente el QR desde el mismo teléfono.',403);
    const db=getClients({headers:{}}).adminClient;
-   const {data,error}=await db.from('jaguar_entrega_boletas_sessions').select('id,estado,expires_at,config_id,alumno_id,grupo_id,mobile_opened_at,capture_payload,alumnos(nombre_completo,matricula),grupos(clave),jaguar_entrega_boletas_config(requiere_boleta_previa,requiere_credencial_frente,requiere_credencial_reverso,requiere_identificacion_acompanante)').eq('token_hash',hash(token)).maybeSingle();
+   const {data,error}=await db.from('jaguar_entrega_boletas_sessions').select('id,estado,expires_at,config_id,alumno_id,grupo_id,mobile_opened_at,capture_payload,alumnos(nombre_completo,matricula),grupos(clave),jaguar_entrega_boletas_config(ciclo,periodo_id,requiere_boleta_previa,requiere_credencial_frente,requiere_credencial_reverso,requiere_identificacion_acompanante)').eq('token_hash',hash(token)).maybeSingle();
    if(error)throw fail('No se pudo validar el enlace de captura.',503);
    if(!data||data.estado!=='active'||new Date(data.expires_at).getTime()<=Date.now())throw fail('El enlace venció o ya fue utilizado. Solicita al asesor que genere un nuevo QR.',410);
+   const mobileConfig=data.jaguar_entrega_boletas_config||{requiere_boleta_previa:true,requiere_credencial_frente:true,requiere_credencial_reverso:true};
+   const {data:antecedent,error:antecedentError}=await db.from('jaguar_antecedentes_academicos').select('tipo_antecedente').eq('alumno_id',data.alumno_id).eq('ciclo',mobileConfig.ciclo).eq('periodo_id',mobileConfig.periodo_id).maybeSingle();
+   if(antecedentError)throw fail('No se pudo consultar el antecedente académico del alumno.',503);
+   if(antecedent?.tipo_antecedente==='pendiente_revision')throw fail('Control Escolar aún debe definir el antecedente académico del alumno.',409);
+   if(['equivalencia','sin_antecedente'].includes(antecedent?.tipo_antecedente))mobileConfig.requiere_boleta_previa=false;
+   mobileConfig.tipo_antecedente=antecedent?.tipo_antecedente||'sin_clasificar';
    const clientHash=hasClientId?hash(clientId):'legacy';
    if(data.mobile_opened_at){
     if(!hasClientId||data.capture_payload?._mobile_client_hash!==clientHash)throw fail('Este enlace ya está abierto en otro dispositivo o pestaña. Por seguridad, solo se permite un teléfono por sesión. Solicita al asesor que genere un enlace nuevo.',409);
@@ -51,7 +57,7 @@ export default async function handler(req,res){
     data.mobile_opened_at=openedAt;
    }
    res.setHeader('Cache-Control','no-store');
-   return res.status(200).json({ok:true,data:{expiresAt:data.expires_at,student:{name:data.alumnos?.nombre_completo||'',matricula:data.alumnos?.matricula||'',group:data.grupos?.clave||''},config:data.jaguar_entrega_boletas_config||{requiere_boleta_previa:true,requiere_credencial_frente:true,requiere_credencial_reverso:true}}});
+   return res.status(200).json({ok:true,data:{expiresAt:data.expires_at,student:{name:data.alumnos?.nombre_completo||'',matricula:data.alumnos?.matricula||'',group:data.grupos?.clave||''},config:mobileConfig}});
   }
   if(req.method==='GET'&&req.query?.sessionId){
    const {user,adminClient:db}=await auth(req);
@@ -122,9 +128,13 @@ export default async function handler(req,res){
    if(error)throw fail('No se pudo validar el enlace de captura.',503);
    if(!session||session.estado!=='active'||new Date(session.expires_at).getTime()<=Date.now())throw fail('El enlace venció o ya fue utilizado. Solicita un nuevo QR al asesor.',410);
    if(!session.mobile_opened_at||session.capture_payload?._mobile_client_hash!==(hasClientId?hash(clientId):'legacy'))throw fail('Esta sesión móvil pertenece a otro dispositivo o pestaña. Solicita al asesor un enlace nuevo.',409);
-   const {data:config,error:ce}=await db.from('jaguar_entrega_boletas_config').select('ciclo,requiere_boleta_previa,requiere_credencial_frente,requiere_credencial_reverso,requiere_identificacion_acompanante').eq('id',session.config_id).maybeSingle();
+   const {data:config,error:ce}=await db.from('jaguar_entrega_boletas_config').select('ciclo,periodo_id,requiere_boleta_previa,requiere_credencial_frente,requiere_credencial_reverso,requiere_identificacion_acompanante').eq('id',session.config_id).maybeSingle();
    if(ce||!config)throw fail('No se pudo consultar la configuración de documentos.',503);
-   if(config.requiere_boleta_previa&&(!payload.photoState.boleta||!payload.boleta_nombre||!payload.confirmations.boleta||!payload.confirmations.retired))throw fail('Falta revisar la boleta anterior.',422);
+   const {data:antecedent,error:antecedentError}=await db.from('jaguar_antecedentes_academicos').select('tipo_antecedente').eq('alumno_id',session.alumno_id).eq('ciclo',config.ciclo).eq('periodo_id',config.periodo_id).maybeSingle();
+   if(antecedentError)throw fail('No se pudo consultar el antecedente académico del alumno.',503);
+   if(antecedent?.tipo_antecedente==='pendiente_revision')throw fail('Control Escolar aún debe definir el antecedente académico del alumno.',409);
+   const requirePrevious=config.requiere_boleta_previa&&!['equivalencia','sin_antecedente'].includes(antecedent?.tipo_antecedente);
+   if(requirePrevious&&(!payload.photoState.boleta||!payload.boleta_nombre||!payload.confirmations.boleta||!payload.confirmations.retired))throw fail('Falta revisar la boleta anterior.',422);
    if(config.requiere_credencial_frente&&(!payload.photoState.credfront||!payload.credencial_nombre||!payload.confirmations.credfront))throw fail('Falta revisar el frente de la credencial.',422);
    if(config.requiere_credencial_reverso&&(!payload.photoState.credback||!payload.confirmations.credback))throw fail('Falta revisar el reverso de la credencial.',422);
    const {data:student,error:studentError}=await db.from('alumnos').select('id,nombre_completo,matricula,grupo_id,activo').eq('id',session.alumno_id).eq('grupo_id',session.grupo_id).maybeSingle();
@@ -136,7 +146,7 @@ export default async function handler(req,res){
    ]);
    if(advisorResult.error||groupResult.error)throw fail('No se pudo revalidar la asignación del asesor.',503);
    if(Number(advisorResult.data?.docente_id)!==Number(session.asesor_docente_id)||!groupResult.data)throw fail('La asignación de asesor o grupo cambió. Solicita un nuevo enlace.',409);
-   if(config.requiere_boleta_previa&&!payload.boleta_matricula)throw fail('Captura la matrícula impresa en la boleta anterior.',422);
+   if(requirePrevious&&!payload.boleta_matricula)throw fail('Captura la matrícula impresa en la boleta anterior.',422);
    if(config.requiere_credencial_frente&&!payload.credencial_matricula)throw fail('Captura la matrícula impresa al frente de la credencial.',422);
    if(config.requiere_credencial_reverso&&!payload.credencial_codigo_matricula)throw fail('Captura el código de matrícula del reverso de la credencial.',422);
    if(config.requiere_identificacion_acompanante&&(!payload.acompanante_presente||!payload.photoState.guardian||!payload.acompanante_nombre||!payload.acompanante_parentesco||!payload.acompanante_documento_tipo||!payload.confirmations.guardian))throw fail('Esta jornada requiere la identificación y los datos del padre, madre o tutor.',422);
