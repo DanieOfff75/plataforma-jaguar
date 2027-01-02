@@ -4621,6 +4621,7 @@ async function jaguarArchiveBulkDownloadsModule(){
     '</div>'
   ].join('');
 }
+// Formato institucional: apellido paterno + apellido materno + nombre(s), sin comas y en mayúsculas.
 function jaguarArchiveStudentNameParts(student){
  const raw=String(student?.nombre_completo||student?.nombre||'').replace(/\s+/g,' ').trim();
  const paternal=String(student?.apellido_paterno||student?.primer_apellido||'').trim();
