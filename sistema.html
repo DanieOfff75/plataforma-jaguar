@@ -385,7 +385,20 @@ function jaguarTechnicalProfile(){
 }
 async function pageHtml(p){
   if(p==='tutoria')return window.jaguarTutoria.page();
-  if(p==='entrega_boletas'&&['docente','control_escolar','direccion_escolar'].includes(S.role))return window.jaguarBoletaDeliveryPage();
+  if(p==='entrega_boletas'&&['docente','control_escolar','direccion_escolar'].includes(S.role)){
+    if(typeof window.jaguarBoletaDeliveryPage!=='function'){
+      if(!window.__jaguarBoletaDeliveryLoading)window.__jaguarBoletaDeliveryLoading=new Promise((resolve,reject)=>{
+        const script=document.createElement('script');
+        script.src='/assets/jaguar-boleta-entregas.js?v=20270101-2';
+        script.onload=()=>typeof window.jaguarBoletaDeliveryPage==='function'?resolve():reject(new Error('El módulo de entrega se cargó, pero no registró su página.'));
+        script.onerror=()=>reject(new Error('No se pudo descargar el módulo de entrega de boletas.'));
+        document.head.appendChild(script);
+      });
+      await window.__jaguarBoletaDeliveryLoading;
+    }
+    if(typeof window.jaguarBoletaDeliveryPage!=='function')throw new Error('El módulo de entrega de boletas no está disponible. Recarga la página.');
+    return window.jaguarBoletaDeliveryPage();
+  }
   if(p==='modo_materia_360'&&['direccion_escolar','coordinacion_academica','control_escolar','control'].includes(S.role))return jaguarSubjectMode.page();
   if(p==='planificacion_360'&&['direccion_escolar','coordinacion_academica','control_escolar','control'].includes(S.role))return jaguarLifecycle.page();
   if(S.role==='tecnico' && p==='inicio')return jaguarTechnicalHome();
