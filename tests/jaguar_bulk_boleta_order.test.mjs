@@ -19,7 +19,7 @@ test('la descarga acumulada conserva todos los periodos hasta el corte en orden'
 test('la lista usa el formato institucional paterno, materno y nombres',()=>{
  assert.match(ui,/function jaguarArchiveStudentNameParts/);
  assert.match(ui,/apellido paterno \+ apellido materno \+ nombre\(s\)/);
- assert.match(ui,/return \[first\.value,second\.value,words\.slice\(second\.next\)\.join\(' '\)\]/);
+ assert.match(ui,/const maternal=takeSurnameEnd\(words\.length\),paternal=takeSurnameEnd\(maternal\.start\)/);
  assert.match(ui,/\.sort\(jaguarArchiveStudentCompare\)/);
 });
 test('la descarga masiva ofrece los tres grados y todos los grupos del catálogo',()=>{
