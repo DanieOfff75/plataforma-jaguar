@@ -4662,7 +4662,7 @@ function jaguarArchiveStudentCompare(a,b){
 }
 function jaguarArchiveStudentDisplayName(student){
  const particles=new Set(['DE','DEL','LA','LAS','LOS','SAN','SANTA','VAN','VON','DA','DAS','DOS','DI','DU']);
- return jaguarArchiveStudentNameParts(student).filter(Boolean).join(' ').replace(/\\s+/g,' ').trim().toLocaleUpperCase('es-MX')||'SIN NOMBRE';
+ return jaguarArchiveStudentNameParts(student).filter(Boolean).join(' ').replace(/\s+/g,' ').trim().toLocaleUpperCase('es-MX')||'SIN NOMBRE';
 }
 function jaguarArchiveBulkStudentRowsHtml(rows){
  return (rows||[]).map(x=>{
