@@ -174,6 +174,8 @@ async function pollMobileCapture(sessionId,student){
    $('jbCredBackConfirmed').checked=p.confirmations?.credback===true;
    $('jbGuardianChecked').checked=p.confirmations?.guardian===true;
    photoState={...photoState,...p.photoState};
+   const studentAntecedent=(activeData?.antecedents||[]).find(a=>Number(a.alumno_id)===Number(student.id));
+   if(studentAntecedent?.tipo_antecedente==='equivalencia'){photoState.boleta=true;$('jbBoletaConfirmed').checked=true;}
    const expected=normalizeDeliveryText(student.matricula),observed=[p.boleta_matricula,p.credencial_matricula,p.credencial_codigo_matricula].map(normalizeDeliveryText).filter(Boolean);
    const mismatch=p.validation?.matricula?.observed?.some(x=>x.match===false)??observed.some(v=>v!==expected);
    const nameExpected=normalizeDeliveryText(student.nombre_completo),nameObserved=[p.boleta_nombre,p.credencial_nombre].map(normalizeDeliveryText).filter(Boolean);
