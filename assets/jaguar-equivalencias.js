@@ -1,7 +1,7 @@
 (()=>{'use strict';
 let data=null,periodColumns=3,lastSaved=null;
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const trunc=n=>Math.floor((Number(n)+1e-10)*10)/10;
+const trunc=n=>Math.floor(Number(n)*10)/10;
 function toast(m){if(window.toast)window.toast(m);else alert(m);}
 async function api(params={},body=null){const auth=await window.ithlaNexoAuth?.();if(!auth?.token||!auth?.sid)throw Error('Tu sesión terminó. Inicia sesión nuevamente.');const url='/api/equivalencias'+(Object.keys(params).length?'?'+new URLSearchParams(params):'');const r=await fetch(url,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+auth.token,'X-ITHLA-Session':auth.sid,...(body?{'Content-Type':'application/json'}:{})},cache:'no-store',...(body?{body:JSON.stringify(body)}:{})});const j=await r.json().catch(()=>({}));if(!r.ok||!j.ok)throw Error(j.error||'No se pudo completar la operación.');return j.data;}
 function page(){setTimeout(()=>load().catch(e=>toast(e.message)),0);return '<div id="jaguarEquivalenciasRoot"><div class="card">Cargando documentación académica…</div></div>';}
