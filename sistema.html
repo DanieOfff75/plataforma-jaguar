@@ -4644,13 +4644,16 @@ function jaguarArchiveStudentNameParts(student){
   const first=takeSurname(words,0),second=takeSurname(words,first.next);
   return [first.value,second.value,givenParts.join(' ').trim()];
  }
- // Convención institucional: apellido paterno + apellido materno + nombre(s).
+ // Los registros heredados llegan como nombre(s) + apellido paterno + apellido materno.
  const words=raw.split(/\s+/).filter(Boolean);
  if(words.length<2)return [raw,'',''];
- const first=takeSurname(words,0);
- if(first.next>=words.length)return [first.value,'',''];
- const second=takeSurname(words,first.next);
- return [first.value,second.value,words.slice(second.next).join(' ')];
+ const takeSurnameEnd=end=>{
+  let start=end-1;
+  while(start>0&&particles.has(words[start-1].toLocaleUpperCase('es-MX')))start--;
+  return {value:words.slice(start,end).join(' '),start};
+ };
+ const maternal=takeSurnameEnd(words.length),paternal=takeSurnameEnd(maternal.start);
+ return [paternal.value,maternal.value,words.slice(0,paternal.start).join(' ')];
 }
 function jaguarArchiveStudentCompare(a,b){
  const A=jaguarArchiveStudentNameParts(a),B=jaguarArchiveStudentNameParts(b);
