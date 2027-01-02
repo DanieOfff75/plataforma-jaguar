@@ -40,7 +40,7 @@ export default async function handler(req,res){
    const {data:antecedent,error:antecedentError}=await db.from('jaguar_antecedentes_academicos').select('tipo_antecedente').eq('alumno_id',data.alumno_id).eq('ciclo',mobileConfig.ciclo).eq('periodo_id',mobileConfig.periodo_id).maybeSingle();
    if(antecedentError)throw fail('No se pudo consultar el antecedente académico del alumno.',503);
    if(antecedent?.tipo_antecedente==='pendiente_revision')throw fail('Control Escolar aún debe definir el antecedente académico del alumno.',409);
-   if(['equivalencia','sin_antecedente'].includes(antecedent?.tipo_antecedente))mobileConfig.requiere_boleta_previa=false;
+   if(['equivalencia','sin_antecedente'].includes(antecedent?.tipo_antecedente))mobileConfig.requiere_boleta_previa=false;else if(antecedent?.tipo_antecedente==='boleta_jaguar')mobileConfig.requiere_boleta_previa=true;
    mobileConfig.tipo_antecedente=antecedent?.tipo_antecedente||'sin_clasificar';
    const clientHash=hasClientId?hash(clientId):'legacy';
    if(data.mobile_opened_at){
