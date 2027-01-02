@@ -58,6 +58,10 @@
       "destination": "/api/router?__jaguar_route=boleta-capture"
     },
     {
+      "source": "/api/equivalencias",
+      "destination": "/api/router?__jaguar_route=equivalencias"
+    },
+    {
       "source": "/api/aurora-banking",
       "destination": "/api/router?__jaguar_route=aurora-banking"
     }
