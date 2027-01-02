@@ -106,6 +106,8 @@ async function reissueToken(db,user,profile,b,req){
  const id=Number(b.id);if(!Number.isSafeInteger(id)||id<1)throw fail('Equivalencia inválida.');
  const record=await read(db.from('jaguar_equivalencias_calificaciones').select('id,folio,alumno_id,asignaturas,promedio_general,escuela_procedencia,firmante_nombre,firmante_cargo,documento_verificable_id,estado,ciclo,periodo_destino_id').eq('id',id).maybeSingle());
  if(!record||record.estado!=='vigente')throw fail('La equivalencia no existe o está cancelada.',404);
+ const document=await read(db.from('documentos_verificables').select('id,estado').eq('id',record.documento_verificable_id).maybeSingle());
+ if(!document||document.estado!=='valido')throw fail('El documento verificable fue cancelado o expiró; no se puede reimprimir como vigente.',409);
  const token=crypto.randomBytes(32).toString('base64url');
  await read(db.from('documentos_verificables').update({token_hash:crypto.createHash('sha256').update(token).digest('hex'),updated_by:user.id,updated_at:new Date().toISOString()}).eq('id',record.documento_verificable_id));
  const student=await read(db.from('alumnos').select('id,nombre_completo,matricula,grupo_id,grupos(clave,grado,turno)').eq('id',record.alumno_id).single());
