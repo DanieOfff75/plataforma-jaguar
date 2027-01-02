@@ -7,7 +7,7 @@ const ROLES=['control_escolar','direccion_escolar'];
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 async function read(query){const {data,error}=await query;if(error){console.error('Equivalencias Jaguar:',error.code,error.message);throw fail('No se pudo consultar o guardar la equivalencia. Comprueba que la migración esté instalada.',503);}return data;}
 function originOK(req){const origin=req.headers?.origin,host=req.headers?.['x-forwarded-host']||req.headers?.host;if(!origin||!host)return false;try{return new URL(origin).host===host;}catch{return false;}}
-function trunc1(n){return Math.floor((Number(n)+1e-10)*10)/10;}
+function trunc1(n){return Math.floor(Number(n)*10)/10;}
 function normalizeRows(raw){
  if(!Array.isArray(raw)||!raw.length)throw fail('Agrega al menos una asignatura.');
  return raw.map((r,i)=>{
