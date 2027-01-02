@@ -68,6 +68,8 @@ async function saveEquivalence(db,user,profile,b,req){
   await audit(db,{userId:user.id,role:profile.rol,action:'emitir_equivalencia_calificaciones',module:'control_escolar',entity:'jaguar_equivalencias_calificaciones',entityId:saved.id,description:'Equivalencia emitida para '+student.matricula+'.',after:{folio,alumno_id:student.id,periodo_destino_id:period.id,promedio_general:exactGeneral},req});
   return {record:saved,document:doc,student,period,rows,average:trunc1(exactGeneral),averageExact:exactGeneral,token,verifyUrl:'/verificar.html?token='+encodeURIComponent(token),institution:publicData.institucion,source,signer,signerTitle};
  }catch(e){
+  await db.from('jaguar_antecedentes_academicos').delete().eq('documento_verificable_id',doc.id);
+  await db.from('jaguar_equivalencias_calificaciones').delete().eq('folio',folio);
   await db.from('documentos_verificables').delete().eq('id',doc.id);
   throw e;
  }
