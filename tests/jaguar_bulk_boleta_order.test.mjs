@@ -22,7 +22,7 @@ test('la lista usa el formato institucional paterno, materno y nombres',()=>{
  assert.match(ui,/const maternalPart=takeSurnameEnd\(words\.length\),paternalPart=takeSurnameEnd\(maternalPart\.start\)/);
  assert.match(ui,/\.sort\(jaguarArchiveStudentCompare\)/);
 });
-test('la descarga masiva ofrece los tres grados y todos los grupos del catálogo',()=>{
+test('Descarga Masiva presenta y ordena el titular con apellidos primero',()=>{\n assert.match(ui,/const ownerName=x\\.tipo_expediente==='alumno'\\?jaguarArchiveStudentDisplayName\\(owner\\):jaguarNombreInstitucional\\(owner\\)/);\n assert.match(ui,/const cmp=jaguarArchiveStudentCompare\\(A,B\\)/);\n});\ntest('la descarga masiva ofrece los tres grados y todos los grupos del catálogo',()=>{
  assert.match(ui,/api\('archiveDocuments'\),api\('periods'\),api\('groups'\)/);
  assert.match(ui,/filter\(g=>Number\(g\.grado\)>=1&&Number\(g\.grado\)<=3\)/);
  assert.match(ui,/\[1,2,3\]\.map\(g=>/);
@@ -38,14 +38,14 @@ test('la generación masiva procesa boletas concurrentemente y evita comprimir P
  assert.match(ui,/await Promise\.all\(Array\.from\(\{length:Math\.min\(5,docs\.length\)\}/);
 });
 
-test('la vista de Excelencia ordena por puesto y desempata por apellidos institucionales',()=>{
+test('Excelencia ordena alfabéticamente por apellidos y muestra el nombre institucional',()=>{
  assert.match(ui,/function jaguarArchiveStudentDisplayName/);
  assert.ok(ui.includes("if(words.length===2)return ['',words[1],words[0]];"));
  assert.ok(ui.includes("function jaguarNombreInstitucional(persona)"));
  assert.ok(ui.includes("const mat=surname(),pat=words.length>1?surname():'';"));
  assert.ok(ui.includes("toLocaleUpperCase('es-MX')||'SIN NOMBRE'"));
  assert.match(ui,/window\._jaguarExcelenciaRows=\(rows\.students\|\|\[\]\)\.slice\(\)\.sort/);
- assert.match(ui,/jaguarArchiveStudentCompare\(\{nombre_completo:a\.nombre,matricula:a\.matricula\}/);
+ assert.match(ui,/slice\(\)\.sort\(\(a,b\)=>jaguarArchiveStudentCompare/);
  assert.match(ui,/esc\(jaguarArchiveStudentDisplayName\(\{nombre_completo:x\.nombre\}\)\)/);
- assert.match(ui,/Los empates comparten puesto y el siguiente lugar conserva la secuencia consecutiva \(1, 1, 2\)/);
+ assert.match(ui,/Los empates comparten puesto y el siguiente lugar conserva la secuencia consecutiva \(1, 1, 2\)/);\n assert.doesNotMatch(ui.slice(ui.indexOf('async function jaguarExcelenciaPreview'),ui.indexOf('async function jaguarExcelenciaDiplomas')),/if\\(!!a\\.elegible!==!!b\\.elegible\\)/);
 });
