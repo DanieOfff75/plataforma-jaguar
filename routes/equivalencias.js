@@ -98,6 +98,18 @@ async function cancelEquivalence(db,user,profile,b,req){
  await audit(db,{userId:user.id,role:profile.rol,action:'cancelar_equivalencia_calificaciones',module:'control_escolar',entity:'jaguar_equivalencias_calificaciones',entityId:id,description:reason,before:{estado:record.estado},after:saved,req});
  return saved;
 }
+async function reissueToken(db,user,profile,b,req){
+ const id=Number(b.id);if(!Number.isSafeInteger(id)||id<1)throw fail('Equivalencia inválida.');
+ const record=await read(db.from('jaguar_equivalencias_calificaciones').select('id,folio,alumno_id,asignaturas,promedio_general,escuela_procedencia,firmante_nombre,firmante_cargo,documento_verificable_id,estado,ciclo,periodo_destino_id').eq('id',id).maybeSingle());
+ if(!record||record.estado!=='vigente')throw fail('La equivalencia no existe o está cancelada.',404);
+ const token=crypto.randomBytes(32).toString('base64url');
+ await read(db.from('documentos_verificables').update({token_hash:crypto.createHash('sha256').update(token).digest('hex'),updated_by:user.id,updated_at:new Date().toISOString()}).eq('id',record.documento_verificable_id));
+ const student=await read(db.from('alumnos').select('id,nombre_completo,matricula,grupo_id,grupos(clave,grado,turno)').eq('id',record.alumno_id).single());
+ const period=await read(db.from('periodos_escolares').select('id,nombre,ciclo_escolar').eq('id',record.periodo_destino_id).maybeSingle());
+ const institution=await read(db.from('institucion_config').select('nombre_institucion,siglas,cct,clave_rvoe,lema').eq('id',1).maybeSingle());
+ await audit(db,{userId:user.id,role:profile.rol,action:'renovar_enlace_equivalencia',module:'control_escolar',entity:'jaguar_equivalencias_calificaciones',entityId:id,description:'Se renovó el enlace QR de verificación del documento.',req});
+ return {record,student,period,institution,rows:record.asignaturas||[],average:trunc1(record.promedio_general),averageExact:Number(record.promedio_general),source:record.escuela_procedencia,signer:record.firmante_nombre,signerTitle:record.firmante_cargo,token,verifyUrl:'/verificar.html?token='+encodeURIComponent(token)};
+}
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store, private');
  try{
@@ -111,6 +123,7 @@ export default async function handler(req,res){
   if(!originOK(req))throw fail('Origen no autorizado.',403);
   const b=req.body||{};
   if(b.action==='save')return res.status(201).json({ok:true,data:await saveEquivalence(db,user,profile,b,req)});
+  if(b.action==='reissue')return res.status(200).json({ok:true,data:await reissueToken(db,user,profile,b,req)});
   if(b.action==='antecedent')return res.status(200).json({ok:true,data:await setAntecedent(db,user,profile,b,req)});
   if(b.action==='cancel')return res.status(200).json({ok:true,data:await cancelEquivalence(db,user,profile,b,req)});
   throw fail('Operación no reconocida.',400);
