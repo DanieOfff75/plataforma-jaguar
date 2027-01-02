@@ -4606,7 +4606,7 @@ async function jaguarArchiveBulkDownloadsModule(){
   const studentGradeOptions=[1,2,3].map(g=>'<option value="'+g+'">'+g+'°</option>').join('');
   const archiveGroups=allGroups.map(g=>g.clave);
   const archiveGroupOptions=archiveGroups.map(g=>'<option value="'+esc(g)+'">'+esc(g)+'</option>').join('');
-  const archiveRows=eligible.map(x=>'<tr data-id="'+Number(x.id)+'" data-kind="'+esc(x.tipo_expediente)+'" data-group="'+esc(x.expediente?.grupos?.clave||'')+'" data-grade="'+esc(x.expediente?.grupos?.grado||'')+'" data-search="'+esc([x.titulo,x.folio,x.expediente?.nombre_completo,x.expediente?.matricula].join(' ').toLocaleLowerCase('es-MX'))+'"><td><input type="checkbox" class="jab-item" value="'+Number(x.id)+'" aria-label="Seleccionar documento"></td><td><b>'+esc(x.titulo||x.archivo_nombre||'Documento')+'</b><div class="text-xs" style="color:var(--j-muted)">'+esc(x.folio||'Sin folio')+'</div></td><td>'+esc(x.expediente?.nombre_completo||'Institucional')+'<div class="text-xs" style="color:var(--j-muted)">'+esc(x.expediente?.matricula||x.expediente?.numero_empleado||'')+'</div></td><td>'+esc(x.expediente?.grupos?.clave||'—')+'</td><td>'+esc(x.tipo_expediente)+'</td><td>'+esc(x.creado_at?new Date(x.creado_at).toLocaleDateString('es-MX'):'—')+'</td><td>'+esc(x.mime_type||'Archivo')+'</td></tr>').join('')||'<tr><td colspan="7">No hay archivos disponibles para descarga.</td></tr>';
+  const archiveRows=eligible.map(x=>{const owner=x.expediente||{};const ownerName=x.tipo_expediente==='alumno'?jaguarArchiveStudentDisplayName(owner):jaguarNombreInstitucional(owner);return '<tr data-id="'+Number(x.id)+'" data-kind="'+esc(x.tipo_expediente)+'" data-group="'+esc(owner.grupos?.clave||'')+'" data-grade="'+esc(owner.grupos?.grado||'')+'" data-search="'+esc([x.titulo,x.folio,ownerName,owner.matricula].join(' ').toLocaleLowerCase('es-MX'))+'"><td><input type="checkbox" class="jab-item" value="'+Number(x.id)+'" aria-label="Seleccionar documento"></td><td><b>'+esc(x.titulo||x.archivo_nombre||'Documento')+'</b><div class="text-xs" style="color:var(--j-muted)">'+esc(x.folio||'Sin folio')+'</div></td><td>'+esc(ownerName||'INSTITUCIONAL')+'<div class="text-xs" style="color:var(--j-muted)">'+esc(owner.matricula||owner.numero_empleado||'')+'</div></td><td>'+esc(owner.grupos?.clave||'—')+'</td><td>'+esc(x.tipo_expediente)+'</td><td>'+esc(x.creado_at?new Date(x.creado_at).toLocaleDateString('es-MX'):'—')+'</td><td>'+esc(x.mime_type||'Archivo')+'</td></tr>';}).join('')||'<tr><td colspan="7">No hay archivos disponibles para descarga.</td></tr>';
   return [
     '<div class="space-y-5">',
     '<section class="card"><div class="flex flex-wrap justify-between gap-3"><div><span class="chip">ARCHIVO ESCOLAR · ITHLA</span><h3 class="text-2xl font-extrabold mt-3">📦 Descarga masiva de documentos</h3><p class="text-sm mt-2" style="color:var(--j-muted)">Reúne documentos que ya están archivados y autorizados para consulta. Los archivos confidenciales sin autorización y los registros sin archivo se excluyen automáticamente.</p></div><span class="chip">'+eligible.length+' archivos disponibles</span></div>',
@@ -4746,7 +4746,7 @@ function jaguarArchiveDocumentCompare(a,b){
  const A=a?.expediente||{},B=b?.expediente||{};
  const hasA=!!(A.nombre_completo||A.nombre||A.apellido_paterno),hasB=!!(B.nombre_completo||B.nombre||B.apellido_paterno);
  if(hasA!==hasB)return hasA?-1:1;
- if(hasA){const cmp=a.tipo_expediente==='alumno'&&b.tipo_expediente==='alumno'?jaguarArchiveStudentCompare(A,B):String(A.nombre_completo||A.nombre||'').localeCompare(String(B.nombre_completo||B.nombre||''),'es-MX',{sensitivity:'base',numeric:true});if(cmp)return cmp;}
+ if(hasA){const cmp=jaguarArchiveStudentCompare(A,B);if(cmp)return cmp;}
  return String(a.titulo||a.folio||'').localeCompare(String(b.titulo||b.folio||''),'es-MX',{sensitivity:'base',numeric:true});
 }
 function jaguarArchiveBulkVisible(){return [...document.querySelectorAll('#jab-rows tr[data-id]')].filter(r=>r.style.display!=='none');}
@@ -4828,11 +4828,7 @@ async function jaguarExcelenciaPreview(){
   box.innerHTML='<p>Consultando calificaciones históricas…</p>';
   try{
     const q=new URLSearchParams(Object.entries(payload).filter(([,v])=>v!==''));const rows=await api('archiveAcademicAwards',Object.fromEntries(q.entries()));
-    window._jaguarExcelenciaRows=(rows.students||[]).slice().sort((a,b)=>{
-      if(!!a.elegible!==!!b.elegible)return a.elegible?-1:1;
-      if(a.elegible&&b.elegible&&Number(a.puesto)!==Number(b.puesto))return Number(a.puesto)-Number(b.puesto);
-      return jaguarArchiveStudentCompare({nombre_completo:a.nombre,matricula:a.matricula},{nombre_completo:b.nombre,matricula:b.matricula});
-    });
+    window._jaguarExcelenciaRows=(rows.students||[]).slice().sort((a,b)=>jaguarArchiveStudentCompare({nombre_completo:a.nombre,matricula:a.matricula},{nombre_completo:b.nombre,matricula:b.matricula}));
     const eligible=window._jaguarExcelenciaRows.filter(x=>x.elegible).sort((a,b)=>a.puesto-b.puesto||b.promedio-a.promedio);
     const fmt=n=>Number(n).toLocaleString('es-MX',{minimumFractionDigits:0,maximumFractionDigits:6});
     box.innerHTML=`<div class="flex flex-wrap justify-between gap-3"><div><h3>Resultados del periodo · ${esc(rows.period?.nombre||'')}</h3><p class="text-sm mt-1" style="color:var(--j-muted)">${rows.total} revisados · ${rows.eligible} elegibles · ${rows.pending} con materias incompletas</p></div><button class="btn primary" onclick="jaguarExcelenciaCreate()">Crear generación para revisión</button></div>
