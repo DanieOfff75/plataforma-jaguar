@@ -2217,6 +2217,9 @@ const _v22Days=['','Lunes','Martes','Miércoles','Jueves','Viernes'];
 function v22Greeting(){const h=new Date().getHours();return h<12?['Buenos días','🌅']:h<19?['Buenas tardes','☀️']:['Buenas noches','🌙'];}
 function v22Name(){return S.profile?.nombre_completo||S.user?.user_metadata?.nombre_completo||'Usuario';}
 function v22Sort(rows){return jaguarOrdenarPersonas(rows);}
+// Compatibilidad para módulos docentes, asistencia, evaluación y listas heredadas.
+// Mantiene un único criterio institucional: paterno, materno y nombre(s).
+function sortStudents(rows){return v22Sort(rows);}
 function v22GroupSort(rows){return [...(rows||[])].sort((a,b)=>String(a.clave||'').localeCompare(String(b.clave||''),'es',{numeric:true}));}
 function v22DownloadList(group,students){const rows=v22Sort(students).map((s,i)=>[i+1,s.matricula||'',jaguarNombreInstitucional(s),s.activo===false?'Inactivo':'Activo']);excelFile(`ITHLA-Lista-${group?.clave||'grupo'}.xlsx`,['#','Matrícula','APELLIDOS Y NOMBRE(S)','Estado'],rows,'Lista');}
 function v22PdfList(group,students){jaguarFormalListMenu(group,students,'');}
