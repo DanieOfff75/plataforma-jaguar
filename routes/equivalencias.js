@@ -95,6 +95,7 @@ async function cancelEquivalence(db,user,profile,b,req){
  const doc=await read(db.from('documentos_verificables').select('id,datos_publicos').eq('id',record.documento_verificable_id).single());
  await read(db.from('documentos_verificables').update({estado:'cancelado',updated_by:user.id,datos_publicos:{...(doc.datos_publicos||{}),cancelacion:{motivo:reason,fecha:new Date().toISOString()}}}).eq('id',doc.id));
  const saved=await read(db.from('jaguar_equivalencias_calificaciones').update({estado:'cancelada',updated_at:new Date().toISOString()}).eq('id',id).select('id,folio,estado').single());
+ await read(db.from('jaguar_antecedentes_academicos').update({tipo_antecedente:'pendiente_revision',documento_verificable_id:null,observaciones:'La equivalencia '+record.folio+' fue cancelada; requiere nueva revisión.',actualizado_por:user.id,updated_at:new Date().toISOString()}).eq('documento_verificable_id',record.documento_verificable_id));
  await audit(db,{userId:user.id,role:profile.rol,action:'cancelar_equivalencia_calificaciones',module:'control_escolar',entity:'jaguar_equivalencias_calificaciones',entityId:id,description:reason,before:{estado:record.estado},after:saved,req});
  return saved;
 }
