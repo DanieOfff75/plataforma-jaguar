@@ -19,6 +19,7 @@ import academicLifecycle from '../routes/academic-lifecycle.js';
 import tutoria from '../routes/tutoria.js';
 import auroraBanking from '../routes/aurora-banking.js';
 import boletaCapture from '../routes/boleta-capture.js';
+import equivalencias from '../routes/equivalencias.js';
 
 const handlers=Object.freeze({
   'academic-tools':academicTools,
@@ -35,7 +36,8 @@ const handlers=Object.freeze({
   'academic-lifecycle':academicLifecycle,
   tutoria,
   'aurora-banking':auroraBanking,
-  'boleta-capture':boletaCapture
+  'boleta-capture':boletaCapture,
+  equivalencias
 });
 
 export default async function handler(req,res){
