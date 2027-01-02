@@ -263,7 +263,7 @@ async function submitDelivery(student,groupId){
   const button=$('jbConfirmDelivery');button.disabled=true;
   const antecedent=(activeData.antecedents||[]).find(a=>Number(a.alumno_id)===Number(student.id));
   if(antecedent?.tipo_antecedente==='pendiente_revision'){notify('Control Escolar aún debe definir el antecedente académico de este alumno.');button.disabled=false;return;}
-  const requirePrevious=activeData.config.requiere_boleta_previa&&antecedent?.tipo_antecedente!=='sin_antecedente';
+  const requirePrevious=antecedent?.tipo_antecedente==='sin_antecedente'?false:['boleta_jaguar','equivalencia'].includes(antecedent?.tipo_antecedente)?true:activeData.config.requiere_boleta_previa;
   const requiresPhysicalBoleta=requirePrevious&&antecedent?.tipo_antecedente!=='equivalencia';
   if(requiresPhysicalBoleta&&!photoState.boleta){notify('Fotografía primero la boleta anterior.');button.disabled=false;return;}
   if(requiresPhysicalBoleta&&!$('jbBoletaNombre')?.value.trim()){notify('Captura o corrige el nombre que aparece en la boleta anterior.');button.disabled=false;return;}
