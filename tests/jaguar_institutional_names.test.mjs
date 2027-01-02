@@ -6,6 +6,7 @@ test('convierte nombres convencionales a apellidos primero y nombres al final',(
   assert.deepEqual(studentNameParts({nombre_completo:'ANA CAMPOS ALVARADO'}),['CAMPOS','ALVARADO','ANA']);
   assert.equal(studentRosterName({nombre_completo:'ANA CAMPOS ALVARADO'}),'CAMPOS ALVARADO ANA');
   assert.equal(studentRosterName({nombre_completo:'ALEJANDRA ZAMORA'}),'ZAMORA ALEJANDRA');
+  assert.equal(studentRosterName({nombre_completo:'ALEJANDRA ZAMORA'}),'ZAMORA ALEJANDRA');
   assert.equal(studentRosterName({nombre_completo:'JUANA GUTIERREZ JUAREZ'}),'GUTIERREZ JUAREZ JUANA');
   assert.equal(institutionalName('Ana Campos Alvarado'),'CAMPOS ALVARADO ANA');
 });
