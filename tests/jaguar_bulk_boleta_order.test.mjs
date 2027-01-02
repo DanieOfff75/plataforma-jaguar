@@ -39,7 +39,7 @@ test('la generación masiva procesa boletas concurrentemente y evita comprimir P
 });
 
 test('la vista de Excelencia ordena por puesto y desempata por apellidos institucionales',()=>{
- assert.match(ui,/function jaguarArchiveStudentDisplayName/);
+ assert.match(ui,/function jaguarArchiveStudentDisplayName/);\n assert.match(ui,/toLocaleUpperCase\\('es-MX'\\)\\|\\|'SIN NOMBRE'/);
  assert.match(ui,/window\._jaguarExcelenciaRows=\(rows\.students\|\|\[\]\)\.slice\(\)\.sort/);
  assert.match(ui,/jaguarArchiveStudentCompare\(\{nombre_completo:a\.nombre,matricula:a\.matricula\}/);
  assert.match(ui,/esc\(jaguarArchiveStudentDisplayName\(\{nombre_completo:x\.nombre\}\)\)/);
