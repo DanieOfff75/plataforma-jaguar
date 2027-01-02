@@ -4662,7 +4662,7 @@ function jaguarArchiveStudentCompare(a,b){
 }
 function jaguarArchiveStudentDisplayName(student){
  const particles=new Set(['DE','DEL','LA','LAS','LOS','SAN','SANTA','VAN','VON','DA','DAS','DOS','DI','DU']);
- return jaguarArchiveStudentNameParts(student).filter(Boolean).map(part=>part.toLocaleLowerCase('es-MX').split(' ').filter(Boolean).map((word,index)=>index>0&&particles.has(word.toLocaleUpperCase('es-MX'))?word:word.charAt(0).toLocaleUpperCase('es-MX')+word.slice(1)).join(' ')).join(' ')||'Sin nombre';
+ return jaguarArchiveStudentNameParts(student).filter(Boolean).join(' ').replace(/\\s+/g,' ').trim().toLocaleUpperCase('es-MX')||'SIN NOMBRE';
 }
 function jaguarArchiveBulkStudentRowsHtml(rows){
  return (rows||[]).map(x=>{
