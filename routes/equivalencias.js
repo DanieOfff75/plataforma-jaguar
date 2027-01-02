@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import {requireRoles} from '../lib/_admin.js';
 import {audit} from '../lib/audit.js';
+import {sortInstitutionalPeople} from '../lib/institutional_names.js';
 
 const ROLES=['control_escolar','direccion_escolar'];
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
@@ -27,7 +28,7 @@ async function currentContext(db){
   read(db.from('alumnos').select('id,nombre_completo,matricula,grupo_id,grado_ingreso,activo,grupos(id,clave,grado,turno)').eq('activo',true).order('nombre_completo').limit(5000)),
   read(db.from('institucion_config').select('nombre_institucion,siglas,cct,clave_rvoe,lema,entidad,direccion,color_primary,color_accent').eq('id',1).maybeSingle())
  ]);
- return {cycle,periods,students,institution:institution||{nombre_institucion:'Instituto Tecnológico e Histórico Latinoamericano',siglas:'ITHLA',cct:'15USU0128X',clave_rvoe:'RVOE SEP-2024-0482',lema:'Scientia, Humanitas et Progressum',entidad:'Estado de México'}};
+ return {cycle,periods,students:sortInstitutionalPeople(students),institution:institution||{nombre_institucion:'Instituto Tecnológico e Histórico Latinoamericano',siglas:'ITHLA',cct:'15USU0128X',clave_rvoe:'RVOE SEP-2024-0482',lema:'Scientia, Humanitas et Progressum',entidad:'Estado de México'}};
 }
 async function bootstrap(db){
  const ctx=await currentContext(db);
