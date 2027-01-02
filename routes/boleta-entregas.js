@@ -91,11 +91,15 @@ async function deliveryHome(db,user,profile,cycle){
   const cycleStartRow=await read(db.from('periodos_escolares').select('fecha_inicio').eq('ciclo_escolar',cycle).order('fecha_inicio',{ascending:true}).limit(1).maybeSingle());
   const cycleStart=cycleStartRow?.fecha_inicio?new Date(cycleStartRow.fecha_inicio).getTime():0;
   const documents=studentIds.length?await all(()=>db.from('documentos_verificables').select('id,folio,alumno_id,fecha_emision,datos_publicos').eq('tipo','boleta').eq('estado','valido').in('alumno_id',studentIds).order('fecha_emision',{ascending:false}).order('id',{ascending:false})): [];
+  const [equivalencias,antecedents]=studentIds.length?await Promise.all([
+    all(()=>db.from('documentos_verificables').select('id,folio,alumno_id,fecha_emision,datos_publicos').eq('tipo','equivalencia_calificaciones').eq('estado','valido').in('alumno_id',studentIds).order('fecha_emision',{ascending:false})),
+    all(()=>db.from('jaguar_antecedentes_academicos').select('id,alumno_id,ciclo,periodo_id,tipo_antecedente,documento_verificable_id,observaciones').eq('ciclo',cycle).eq('periodo_id',config.periodo_id).in('alumno_id',studentIds))
+  ]):[[],[]];
   const currentBoletas=students.map(student=>{
     const doc=findCurrentDeliveryBoleta(documents,student.id,cycle,config.periodo_id,cycleStart);
     return doc?{alumno_id:student.id,folio:doc.folio,documento_id:doc.id,fecha_emision:doc.fecha_emision}:null;
   }).filter(Boolean);
-  return {cycle,manager,teacher,config:detail,groups,students,deliveries,currentBoletas,window:deliveryWindow(config)};
+  return {cycle,manager,teacher,config:detail,groups,students,deliveries,currentBoletas,equivalencias,antecedents,window:deliveryWindow(config)};
 }
 async function saveConfig(db,user,profile,body,req,cycle){
   if(!deliveryManagers.includes(profile.rol))throw fail('Solo Control Escolar o Dirección puede configurar la entrega.',403);
@@ -178,7 +182,11 @@ async function confirmDelivery(db,user,profile,body,req,cycle){
   if(existing?.estado==='entregada')throw fail('La entrega de este alumno ya está registrada. Solicita a Control Escolar una reapertura si se trata de una corrección.',409);
   const student=await read(db.from('alumnos').select('id,nombre_completo,matricula,grupo_id,activo').eq('id',studentId).eq('grupo_id',groupId).maybeSingle());
   if(!student||student.activo===false)throw fail('El alumno no pertenece al grupo o está inactivo.',404);
-  if(config.requiere_boleta_previa&&body.boleta_confirmada!==true)throw fail('Confirma que revisaste visualmente la boleta presentada.',409);
+  const antecedent=await read(db.from('jaguar_antecedentes_academicos').select('tipo_antecedente,documento_verificable_id').eq('alumno_id',studentId).eq('ciclo',cycle).eq('periodo_id',config.periodo_id).maybeSingle());
+  const antecedentType=antecedent?.tipo_antecedente||null;
+  if(antecedentType==='pendiente_revision')throw fail('Control Escolar aún no define el antecedente académico de este alumno.',409);
+  const requirePrevious=config.requiere_boleta_previa&&antecedentType!=='sin_antecedente';
+  if(requirePrevious&&body.boleta_confirmada!==true)throw fail('Confirma que revisaste el antecedente académico presentado.',409);
   if(config.requiere_credencial_frente&&body.credencial_frente_confirmada!==true)throw fail('Confirma que revisaste el frente de la credencial.',409);
   if(config.requiere_credencial_reverso&&body.credencial_reverso_confirmada!==true)throw fail('Confirma que revisaste el reverso de la credencial.',409);
   const credentialMatricula=String(body.credencial_matricula||'').trim();
@@ -202,26 +210,28 @@ async function confirmDelivery(db,user,profile,body,req,cycle){
   }
   let boletaDoc=null;
   const boletaName=String(body.boleta_nombre||'').trim();
-  if(config.requiere_boleta_previa&&!boletaName)throw fail('Captura o corrige el nombre del alumno que aparece en la boleta anterior.',409);
+  const previousType=antecedentType==='equivalencia'?'equivalencia_calificaciones':'boleta';
+  if(requirePrevious&&previousType==='boleta'&&!boletaName)throw fail('Captura o corrige el nombre del alumno que aparece en la boleta anterior.',409);
   const allowRenewed=existing?.estado==='reabierta'&&!!existing.boleta_documento_id&&String(body.boleta_folio||'').trim()===String(existing.boleta_folio||'');
-  if(config.requiere_boleta_previa){
-    boletaDoc=await verifyDocument(db,body.boleta_folio,'boleta',student,{allowRenewed});
-    if(allowRenewed&&(Number(boletaDoc.id)!==Number(existing.boleta_documento_id)||boletaDoc.datos_publicos?.baja?.sustituido_por!==existing.boleta_entregada_folio))throw fail('La boleta anterior cancelada no corresponde a la renovación registrada. Solicita revisión de Control Escolar.',409);
-    if(!same(boletaName,student.nombre_completo))throw fail('El nombre leído de la boleta no coincide con el alumno seleccionado.',409);
-    const registeredName=String(boletaDoc.datos_publicos?.alumno?.nombre||'').trim();
-    if(registeredName&&!same(boletaName,registeredName))throw fail('El nombre de la boleta no coincide con el registro documental original.',409);
-    const boletaMatricula=String(body.boleta_matricula||'').trim();
-    if(!boletaMatricula)throw fail('Captura o corrige la matrícula que aparece en la boleta anterior.',409);
-    if(!same(boletaMatricula,student.matricula))throw fail('La matrícula extraída de la boleta no coincide con el alumno.',409);
-    if(config.boleta_previa_periodo_id){
-      const period=await read(db.from('periodos_escolares').select('id,nombre,ciclo_escolar').eq('id',config.boleta_previa_periodo_id).maybeSingle());
-      if(!period)throw fail('El periodo de referencia configurado ya no existe.',409);
-      const periodIds=(boletaDoc.datos_publicos?.periodos||[]).map(p=>Number(p.id)).filter(Number.isFinite);
-      if(periodIds.length&&!periodIds.includes(Number(period.id)))throw fail('El folio es auténtico, pero no corresponde al periodo anterior solicitado.',409);
-      if(!periodIds.length&&(!body.boleta_periodo_confirmado||Number(body.boleta_periodo_id)!==Number(period.id)))throw fail('La boleta es auténtica, pero el periodo no está disponible en su registro histórico. Confirma visualmente el periodo impreso y selecciona el periodo configurado.',409);
-    }
+  if(requirePrevious){
+    boletaDoc=await verifyDocument(db,body.boleta_folio,previousType,student,{allowRenewed:previousType==='boleta'&&allowRenewed});
+    if(previousType==='boleta'){
+      if(allowRenewed&&(Number(boletaDoc.id)!==Number(existing.boleta_documento_id)||boletaDoc.datos_publicos?.baja?.sustituido_por!==existing.boleta_entregada_folio))throw fail('La boleta anterior cancelada no corresponde a la renovación registrada. Solicita revisión de Control Escolar.',409);
+      if(!same(boletaName,student.nombre_completo))throw fail('El nombre leído de la boleta no coincide con el alumno seleccionado.',409);
+      const registeredName=String(boletaDoc.datos_publicos?.alumno?.nombre||'').trim();
+      if(registeredName&&!same(boletaName,registeredName))throw fail('El nombre de la boleta no coincide con el registro documental original.',409);
+      const boletaMatricula=String(body.boleta_matricula||'').trim();
+      if(!boletaMatricula||!same(boletaMatricula,student.matricula))throw fail('La matrícula extraída de la boleta no coincide con el alumno.',409);
+      if(config.boleta_previa_periodo_id){
+        const period=await read(db.from('periodos_escolares').select('id,nombre,ciclo_escolar').eq('id',config.boleta_previa_periodo_id).maybeSingle());
+        if(!period)throw fail('El periodo de referencia configurado ya no existe.',409);
+        const periodIds=(boletaDoc.datos_publicos?.periodos||[]).map(p=>Number(p.id)).filter(Number.isFinite);
+        if(periodIds.length&&!periodIds.includes(Number(period.id)))throw fail('El folio es auténtico, pero no corresponde al periodo anterior solicitado.',409);
+        if(!periodIds.length&&(!body.boleta_periodo_confirmado||Number(body.boleta_periodo_id)!==Number(period.id)))throw fail('La boleta es auténtica, pero el periodo no está disponible en su registro histórico. Confirma visualmente el periodo impreso y selecciona el periodo configurado.',409);
+      }
+      if(body.boleta_retirada!==true)throw fail('Confirma que la boleta anterior fue recibida para renovación; al completar la entrega quedará cancelada.',409);
+    }else if(Number(boletaDoc.id)!==Number(antecedent.documento_verificable_id))throw fail('La equivalencia no coincide con el antecedente autorizado por Control Escolar.',409);
   }
-  if(boletaDoc&&body.boleta_retirada!==true)throw fail('Confirma que la boleta anterior fue recibida para renovación; al completar la entrega quedará cancelada.',409);
   const cycleStartRow=await read(db.from('periodos_escolares').select('fecha_inicio').eq('ciclo_escolar',cycle).order('fecha_inicio',{ascending:true}).limit(1).maybeSingle());
   const cycleStart=cycleStartRow?.fecha_inicio?new Date(cycleStartRow.fecha_inicio).getTime():0;
   const currentDocuments=await all(()=>db.from('documentos_verificables').select('id,folio,alumno_id,fecha_emision,datos_publicos').eq('alumno_id',student.id).eq('tipo','boleta').eq('estado','valido').order('fecha_emision',{ascending:false}).order('id',{ascending:false}).limit(100));
@@ -231,7 +241,7 @@ async function confirmDelivery(db,user,profile,body,req,cycle){
   const row={
     config_id:config.id,ciclo:cycle,periodo_id:config.periodo_id,alumno_id:student.id,grupo_id:groupId,asesor_docente_id:teacher.id,
     boleta_folio:boletaDoc?.folio||null,boleta_documento_id:boletaDoc?.id||null,boleta_matricula:body.boleta_matricula||null,
-    boleta_periodo_id:config.boleta_previa_periodo_id||null,boleta_periodo_confirmado:body.boleta_periodo_confirmado===true,
+    boleta_periodo_id:previousType==='boleta'&&requirePrevious?(config.boleta_previa_periodo_id||null):null,boleta_periodo_confirmado:body.boleta_periodo_confirmado===true,
     boleta_entregada_folio:currentBoletaDoc.folio,boleta_entregada_documento_id:currentBoletaDoc.id,
     credencial_folio:credentialDoc?.folio||null,credencial_matricula:credentialMatricula||null,
     credencial_frente_validada:config.requiere_credencial_frente&&body.credencial_frente_confirmada===true,credencial_reverso_validada:config.requiere_credencial_reverso&&body.credencial_reverso_confirmada===true,
