@@ -185,7 +185,7 @@ async function confirmDelivery(db,user,profile,body,req,cycle){
   const antecedent=await read(db.from('jaguar_antecedentes_academicos').select('tipo_antecedente,documento_verificable_id').eq('alumno_id',studentId).eq('ciclo',cycle).eq('periodo_id',config.periodo_id).maybeSingle());
   const antecedentType=antecedent?.tipo_antecedente||null;
   if(antecedentType==='pendiente_revision')throw fail('Control Escolar aún no define el antecedente académico de este alumno.',409);
-  const requirePrevious=config.requiere_boleta_previa&&antecedentType!=='sin_antecedente';
+  const requirePrevious=antecedentType==='sin_antecedente'?false:['boleta_jaguar','equivalencia'].includes(antecedentType)?true:config.requiere_boleta_previa;
   if(requirePrevious&&body.boleta_confirmada!==true)throw fail('Confirma que revisaste el antecedente académico presentado.',409);
   if(config.requiere_credencial_frente&&body.credencial_frente_confirmada!==true)throw fail('Confirma que revisaste el frente de la credencial.',409);
   if(config.requiere_credencial_reverso&&body.credencial_reverso_confirmada!==true)throw fail('Confirma que revisaste el reverso de la credencial.',409);
