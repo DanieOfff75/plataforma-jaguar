@@ -4419,6 +4419,8 @@ controlNav.splice(0,controlNav.length,
   ['planeaciones','📝 Planeaciones docentes'],['auditoria','🧾 Auditoría'],
   ['config','⚙ Configuración'],['perfil','👤 Perfil']
 );
+// Equivalencias se incorpora en el menú central efectivo, no sólo en la definición heredada.
+if(!controlNav.some(x=>x[0]==='equivalencias'))controlNav.splice(controlNav.length-1,0,['equivalencias','📜 Equivalencias de calificaciones']);
 roleNav.control_escolar=[['inicio','⌂ Inicio'],['bitacora_calificaciones','📒 Bitácora Excel'],...controlNav.slice(1)];
 roleNav.direccion_escolar=[
   ['inicio','⌂ Inicio'],['admision_control','🎓 Admisiones'],['bitacora_calificaciones','📒 Bitácora Excel'],['cambios_especiales','🚨 Cambio especial de grado'],['usuarios','🔐 Usuarios'],['planeaciones','📝 Planeaciones docentes'],['auditoria','🧾 Auditoría'],
