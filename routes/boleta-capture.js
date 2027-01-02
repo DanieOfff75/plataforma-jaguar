@@ -133,7 +133,7 @@ export default async function handler(req,res){
    const {data:antecedent,error:antecedentError}=await db.from('jaguar_antecedentes_academicos').select('tipo_antecedente').eq('alumno_id',session.alumno_id).eq('ciclo',config.ciclo).eq('periodo_id',config.periodo_id).maybeSingle();
    if(antecedentError)throw fail('No se pudo consultar el antecedente académico del alumno.',503);
    if(antecedent?.tipo_antecedente==='pendiente_revision')throw fail('Control Escolar aún debe definir el antecedente académico del alumno.',409);
-   const requirePrevious=config.requiere_boleta_previa&&!['equivalencia','sin_antecedente'].includes(antecedent?.tipo_antecedente);
+   const requirePrevious=antecedent?.tipo_antecedente==='sin_antecedente'?false:['boleta_jaguar','equivalencia'].includes(antecedent?.tipo_antecedente)?true:config.requiere_boleta_previa;
    if(requirePrevious&&(!payload.photoState.boleta||!payload.boleta_nombre||!payload.confirmations.boleta||!payload.confirmations.retired))throw fail('Falta revisar la boleta anterior.',422);
    if(config.requiere_credencial_frente&&(!payload.photoState.credfront||!payload.credencial_nombre||!payload.confirmations.credfront))throw fail('Falta revisar el frente de la credencial.',422);
    if(config.requiere_credencial_reverso&&(!payload.photoState.credback||!payload.confirmations.credback))throw fail('Falta revisar el reverso de la credencial.',422);
