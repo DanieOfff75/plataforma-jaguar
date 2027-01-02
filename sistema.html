@@ -386,7 +386,7 @@ function jaguarTechnicalProfile(){
 async function pageHtml(p){
   if(p==='equivalencias'&&['control_escolar','direccion_escolar'].includes(S.role)){
     if(typeof window.jaguarEquivalenciasPage!=='function'){
-      if(!window.__jaguarEquivalenciasLoading)window.__jaguarEquivalenciasLoading=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/assets/jaguar-equivalencias.js?v=20270101-1';script.onload=()=>typeof window.jaguarEquivalenciasPage==='function'?resolve():reject(new Error('El módulo de equivalencias no registró su página.'));script.onerror=()=>reject(new Error('No se pudo descargar Equivalencias de calificaciones.'));document.head.appendChild(script);});
+      if(!window.__jaguarEquivalenciasLoading)window.__jaguarEquivalenciasLoading=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/assets/jaguar-equivalencias.js?v=20270101-2';script.onload=()=>typeof window.jaguarEquivalenciasPage==='function'?resolve():reject(new Error('El módulo de equivalencias no registró su página.'));script.onerror=()=>reject(new Error('No se pudo descargar Equivalencias de calificaciones.'));document.head.appendChild(script);});
       await window.__jaguarEquivalenciasLoading;
     }
     return window.jaguarEquivalenciasPage();
