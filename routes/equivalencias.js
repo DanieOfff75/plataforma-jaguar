@@ -58,7 +58,7 @@ async function saveEquivalence(db,user,profile,b,req){
  const institution=await read(db.from('institucion_config').select('*').eq('id',1).maybeSingle());
  const publicData={
   institucion:{nombre_institucion:institution?.nombre_institucion||'Instituto Tecnológico e Histórico Latinoamericano',siglas:institution?.siglas||'ITHLA',cct:institution?.cct||'15USU0128X',rvoe:institution?.clave_rvoe||'RVOE SEP-2024-0482',lema:institution?.lema||'Scientia, Humanitas et Progressum'},
-  alumno:{nombre:student.nombre_completo,matricula:student.matricula,grado:student.grupos?.grado||student.grado_ingreso,grupo:student.grupos?.clave||'',ciclo},
+  alumno:{nombre:student.nombre_completo,matricula:student.matricula,grado:student.grupos?.grado||student.grado_ingreso,grupo:student.grupos?.clave||'',ciclo:cycle},
   equivalencia:{folio,escuela_procedencia:source,periodo_destino:period.nombre,promedio_general:trunc1(exactGeneral),promedio_general_exacto:exactGeneral,firmante_nombre:signer,firmante_cargo:signerTitle},
   detalle:rows.slice(0,20).map(r=>({label:r.asignatura,value:'Promedio '+r.promedio.toFixed(1)+' · '+r.numero_periodos+' periodos'}))
  };
