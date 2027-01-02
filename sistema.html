@@ -1779,7 +1779,7 @@ function jaguarNombreInstitucional(persona){
    while(words.length&&particles.has(words[words.length-1].toLocaleUpperCase('es-MX')))parts.unshift(words.pop());
    return parts.join(' ');
  };
- const mat=surname(),pat=words.length?surname():'';
+ const mat=surname(),pat=words.length>1?surname():'';
  return upper([pat,mat,words.join(' ')].filter(Boolean).join(' ')||raw);
 }
 const jaguarPersonaCollator=new Intl.Collator('es-MX',{sensitivity:'base',numeric:true});
@@ -4653,6 +4653,7 @@ function jaguarArchiveStudentNameParts(student){
  // Los registros heredados llegan como nombre(s) + apellido paterno + apellido materno.
  const words=raw.split(/\s+/).filter(Boolean);
  if(words.length<2)return [raw,'',''];
+ if(words.length===2)return ['',words[1],words[0]];
  const takeSurnameEnd=end=>{
   let start=end-1;
   while(start>0&&particles.has(words[start-1].toLocaleUpperCase('es-MX')))start--;
